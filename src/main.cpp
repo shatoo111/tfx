@@ -66,6 +66,7 @@ int main(int argc, char** argv) {
     }
     QTemporaryDir smokeSettings;
     te::Settings settings(smokeTest ? smokeSettings.filePath(QStringLiteral("settings.ini")) : QString());
+    if (smokeTest) settings.setEffect(int(te::EffectKind::Verity));
     te::AppController controller(settings, smokeTest);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({
@@ -101,6 +102,13 @@ int main(int argc, char** argv) {
                      &controller, &te::AppController::refreshTarget, Qt::QueuedConnection);
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &settings, [&settings] { settings.flush(); });
     controller.start();
-    if (parser.isSet("smoke-test")) QTimer::singleShot(2000, &app, &QCoreApplication::quit);
+    if (smokeTest) {
+        // Exercise tray labels at startup and again when the theme changes.
+        QTimer::singleShot(350, &settings, [&settings] { settings.setEffect(int(te::EffectKind::Snow)); });
+        QTimer::singleShot(850, &settings, [&settings] { settings.setEffect(int(te::EffectKind::Rain)); });
+        QTimer::singleShot(1200, &settings, [&settings] { settings.setEffect(int(te::EffectKind::Petrick)); });
+        QTimer::singleShot(1500, &settings, [&settings] { settings.setEffect(int(te::EffectKind::Verity)); });
+        QTimer::singleShot(2000, &app, &QCoreApplication::quit);
+    }
     return app.exec();
 }

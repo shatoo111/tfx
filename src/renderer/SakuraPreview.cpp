@@ -4,6 +4,7 @@
 #include "renderer/IllustrationNode.h"
 #include <QPainter>
 #include <QQuickPaintedItem>
+#include <array>
 #include <numbers>
 
 namespace te {
@@ -17,7 +18,10 @@ public:
     void paint(QPainter* painter) override;
 private:
     const SakuraEffect& effect_;
+    void fill(QPainter* painter);
     std::vector<ShapeVertex> pixelVertices_;
+    std::array<QImage, 3> blossoms_;
+    std::uint32_t tone_ = 0xffffffffU;
 };
 }
 
@@ -42,12 +46,15 @@ void SakuraPreview::selectRenderer() {
 }
 
 void SakuraPreview::configure(int intensity, double angle, bool branches, int side,
-                              double size, double opacity, bool interaction) {
+                              double size, double opacity, bool interaction, int tone, bool glow) {
     EffectConfig config;
     config.kind = EffectKind::Sakura;
     config.sakuraIntensity = intensity;
     config.sakuraAngle = float(angle);
     config.sakuraBranches = branches;
+    config.sakuraColor = sakuraCustomIndex;
+    config.sakuraCustom = std::uint32_t(tone);
+    config.sakuraGlow = glow;
     config.branchSide = side;
     config.branchWidth = float(size);
     config.branchOpacity = float(opacity);
@@ -69,9 +76,30 @@ void SakuraPreview::advance(double seconds, QPointF cursor) {
     renderer_->update();
 }
 
+void PaintedSakura::fill(QPainter* painter) {
+    for (std::size_t i = 0; i < pixelVertices_.size(); i += 6) {
+        const auto& top = pixelVertices_[i];
+        const auto& bottom = pixelVertices_[i + 2];
+        painter->fillRect(QRectF(QPointF(top.x, top.y), QPointF(bottom.x, bottom.y)),
+                         QColor::fromRgba(qUnpremultiply(qRgba(top.r, top.g, top.b, top.a))));
+    }
+    pixelVertices_.clear();
+}
+
 void PaintedSakura::paint(QPainter* painter) {
     painter->setRenderHint(QPainter::SmoothPixmapTransform, false);
-    for (const auto& sprite : effect_.frame().illustrations) {
+    const auto& frame = effect_.frame();
+    const auto palette = sakuraPalette(frame.sakuraTone);
+    if (tone_ != frame.sakuraTone) {
+        tone_ = frame.sakuraTone;
+        for (int i = 0; i < int(blossoms_.size()); ++i)
+            blossoms_[std::size_t(i)] = blossomArt(Artwork(int(Artwork::CherryBloom) + i), tone_);
+    }
+    pixelVertices_.clear();
+    PixelCanvas pixels(pixelVertices_, float(painter->device()->devicePixelRatioF()));
+    for (const auto& halo : frame.halos) drawSakuraHalo(pixels, halo, palette);
+    fill(painter);
+    for (const auto& sprite : frame.illustrations) {
         painter->save();
         painter->setOpacity(pixelOpacity(sprite.opacity));
         painter->translate(sprite.x, sprite.y);
@@ -79,18 +107,10 @@ void PaintedSakura::paint(QPainter* painter) {
         const float w = std::abs(sprite.width);
         if (sprite.width < 0) painter->scale(-1, 1);
         painter->drawImage(QRectF(-w * sprite.pivotX, -sprite.height * sprite.pivotY, w, sprite.height),
-                           rasterArt(sprite.art));
+                           isBlossomArt(sprite.art) ? blossoms_[std::size_t(int(sprite.art) - int(Artwork::CherryBloom))] : rasterArt(sprite.art));
         painter->restore();
     }
-
-    pixelVertices_.clear();
-    PixelCanvas pixels(pixelVertices_, float(painter->device()->devicePixelRatioF()));
-    for (const auto& petal : effect_.frame().petals) drawSakuraPetal(pixels, petal);
-    for (std::size_t i = 0; i < pixelVertices_.size(); i += 6) {
-        const auto& top = pixelVertices_[i];
-        const auto& bottom = pixelVertices_[i + 2];
-        painter->fillRect(QRectF(QPointF(top.x, top.y), QPointF(bottom.x, bottom.y)),
-                         QColor::fromRgba(qUnpremultiply(qRgba(top.r, top.g, top.b, top.a))));
-    }
+    for (const auto& petal : frame.petals) drawSakuraPetal(pixels, petal, palette);
+    fill(painter);
 }
 }

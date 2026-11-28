@@ -7,6 +7,9 @@ Item {
     readonly property TfxColors colors: TfxColors {}
     property var names: []
     property int current: 0
+    required property var themeIds
+    property int activeMask: -1
+    signal toggle(int theme)
     property int hero: 0
     property bool animating: true
     readonly property int columns: width < 560 ? 2 : 5
@@ -25,8 +28,9 @@ Item {
             id: tile
             required property int index
             required property string modelData
-            readonly property bool chosen: grid.current === index
-            objectName: "theme" + index
+            readonly property bool multiple: grid.activeMask >= 0
+            readonly property bool chosen: multiple ? Boolean(grid.activeMask & (1 << grid.themeIds[index])) : grid.current === index
+            objectName: "theme" + (grid.themeIds[index])
             x: (index % grid.columns) * (grid.tileWidth + grid.gap)
             y: Math.floor(index / grid.columns) * (grid.tileHeight + grid.gap)
             width: grid.tileWidth
@@ -34,7 +38,7 @@ Item {
             hoverEnabled: true
             checkable: false
             onClicked: grid.activated(index)
-            Accessible.role: Accessible.RadioButton
+            Accessible.role: multiple ? Accessible.PushButton : Accessible.RadioButton
             Accessible.name: modelData
             Accessible.checked: chosen
             background: PixelFrame {
@@ -49,7 +53,7 @@ Item {
                     width: 32
                     height: 32
                     smooth: false
-                    source: "qrc:/assets/pixel/theme-" + tile.index + ".png"
+                    source: "qrc:/assets/pixel/theme-" + (grid.themeIds[tile.index]) + ".png"
                     SequentialAnimation {
                         id: bounce
                         property real shift: 0
@@ -60,7 +64,7 @@ Item {
                     }
                 }
                 Text {
-                    anchors { left: icon.right; leftMargin: 12; right: parent.right; rightMargin: tile.chosen ? 46 : 10; verticalCenter: parent.verticalCenter }
+                    anchors { left: icon.right; leftMargin: 12; right: parent.right; rightMargin: tile.multiple ? 40 : tile.chosen ? 46 : 10; verticalCenter: parent.verticalCenter }
                     text: tile.modelData
                     wrapMode: Text.WordWrap
                     maximumLineCount: 2
@@ -70,6 +74,39 @@ Item {
                     font.pixelSize: 12
                     font.bold: true
                 }
+                // A pixel check box: several pets can walk the edge together.
+                AbstractButton {
+                    id: check
+                    objectName: "show" + grid.themeIds[tile.index]
+                    anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    visible: tile.multiple
+                    width: 24
+                    height: 24
+                    hoverEnabled: true
+                    onClicked: grid.toggle(grid.themeIds[tile.index])
+                    Accessible.role: Accessible.CheckBox
+                    Accessible.checkable: true
+                    Accessible.checked: tile.chosen
+                    Accessible.name: "Показывать " + tile.modelData
+                    background: PixelFrame {
+                        fill: grid.colors.sunken
+                        edge: check.visualFocus ? grid.colors.cyan : tile.chosen ? grid.colors.acid : check.hovered ? grid.colors.muted : grid.colors.line
+                    }
+                    contentItem: Item {
+                        visible: tile.chosen
+                        Repeater {
+                            model: [[0, 2], [1, 3], [2, 2], [3, 1], [4, 0]]
+                            Rectangle {
+                                required property var modelData
+                                x: 4.5 + modelData[0] * 3
+                                y: 6 + modelData[1] * 3
+                                width: 3
+                                height: 3
+                                color: grid.colors.acid
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -77,6 +114,7 @@ Item {
     // The hero: a straight way between the tiles plus a parabola makes the hop.
     Item {
         id: jumper
+        visible: grid.activeMask < 0 && grid.current >= 0
         property point from
         property point to
         property real way: 1

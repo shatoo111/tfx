@@ -14,6 +14,7 @@ enum class Artwork : std::uint8_t {
     PixelCrate, PixelWell, PixelPad, PixelSparkle, Count
 };
 inline constexpr bool isPixelArt(Artwork art) { return art >= Artwork::PixelCoinFace && art < Artwork::Count; }
+inline constexpr bool isBlossomArt(Artwork art) { return art >= Artwork::CherryBloom && art <= Artwork::CherryBud; }
 inline constexpr int maxFlights = 3;
 struct Illustration {
     Artwork art;
@@ -23,5 +24,6 @@ struct Illustration {
     float angle = 0;
     float opacity = 1;
     int flightSlot = 0; // Separate fades for each flight.
+    std::uint32_t tone = 0; // Base colour of a sakura blossom.
 };
 }

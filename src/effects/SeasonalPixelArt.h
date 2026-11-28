@@ -2,6 +2,9 @@
 
 #include "effects/IEffect.h"
 #include <array>
+#include <cmath>
+#include <utility>
+#include <vector>
 
 namespace te::foliagePixels {
 struct Sprite { PixelArt art; std::span<const Tint> palette; };
@@ -22,13 +25,6 @@ inline constexpr std::array birchColors{
 inline constexpr std::array beechColors{
     Tint{'d', 0x94472d}, Tint{'v', 0xb76332}, Tint{'b', 0xe8883e}, Tint{'l', 0xf9ac58}, Tint{'h', 0xffcc7f}
 };
-inline constexpr std::array blossomColors{
-    Tint{'d', 0x9f4568}, Tint{'m', 0xcf6891}, Tint{'l', 0xf08aac}, Tint{'p', 0xffc2d5}, Tint{'g', 0xffe396}
-};
-inline constexpr std::array roseColors{
-    Tint{'d', 0x923a64}, Tint{'m', 0xc05383}, Tint{'l', 0xe56c9b}, Tint{'p', 0xfda6c6}, Tint{'g', 0xffd492}
-};
-
 // The bark matrices retain the original profiles and twig endpoints in local artwork space.
 
 inline constexpr PixelArt bough{28, 65,
@@ -292,7 +288,7 @@ inline constexpr PixelArt bud{7, 9,
 inline const Sprite* spriteFor(Artwork art) {
     static constexpr Sprite sprites[] = {
         {bough, bark}, {maple, mapleColors}, {plane, planeColors}, {birch, birchColors}, {beech, beechColors},
-        {leftBranch, bark}, {rightBranch, bark}, {bloom, blossomColors}, {rose, roseColors}, {bud, blossomColors}
+        {leftBranch, bark}, {rightBranch, bark}, {bloom, {}}, {rose, {}}, {bud, {}} // Blossoms take the chosen colour.
     };
     switch (art) {
     case Artwork::Bough: return &sprites[0];
@@ -311,32 +307,92 @@ inline const Sprite* spriteFor(Artwork art) {
 } // namespace te::foliagePixels
 
 namespace te {
-inline void drawSakuraPetal(PixelCanvas& canvas, const PetalVisual& petal) {
-    constexpr std::array<Vec2, 14> outline{{
-        {0,-.69F},{.22F,-1},{.48F,-.86F},{.62F,-.54F},{.62F,-.15F},
-        {.46F,.36F},{.22F,.77F},{0,1},{-.22F,.77F},{-.46F,.36F},
-        {-.62F,-.15F},{-.62F,-.54F},{-.48F,-.86F},{-.22F,-1}
-    }};
-    constexpr std::array<Vec2, 5> glint{{
-        {-.49F,-.51F},{-.40F,-.71F},{-.22F,-.83F},{-.20F,-.39F},{-.36F,.19F}
-    }};
-    constexpr std::array<std::uint32_t, 4> pink{0xd76695, 0xe978a5, 0xf58ab1, 0xf99cbf};
+// A petal turned and tilted on its own pixel grid: the picture stays the same while it falls.
+struct PetalStamp {
+    struct Run { std::int8_t x, y, length, tone; }; // 0 edge, 1 body, 2 glint, 3 near light, 4 far light
+    std::vector<Run> runs;
+};
+inline const PetalStamp& petalStamp(int size, int turn, int tilt) {
+    constexpr int sizes = 3, turns = 16, tilts = 3;
+    static const auto stamps = [] {
+        constexpr std::array<Vec2, 14> outline{{
+            {0,-.5F},{.3F,-1},{.62F,-.9F},{.78F,-.5F},{.72F,-.05F},
+            {.5F,.38F},{.24F,.8F},{0,1},{-.24F,.8F},{-.5F,.38F},
+            {-.72F,-.05F},{-.78F,-.5F},{-.62F,-.9F},{-.3F,-1}
+        }};
+        constexpr int reach = 7, span = 2 * reach;
+        std::vector<PetalStamp> made(std::size_t(sizes * turns * tilts));
+        for (int s = 0; s < sizes; ++s) for (int t = 0; t < turns; ++t) for (int w = 0; w < tilts; ++w) {
+            const float radius = 2.35F + .45F * float(s), across = radius * (w == 0 ? .7F : w == 1 ? .88F : 1.05F);
+            const float angle = float(t) * 6.2831853F / float(turns), c = std::cos(angle), n = std::sin(angle);
+            std::array<std::array<int, span>, span> cell;
+            for (auto& row : cell) row.fill(-1);
+            for (int y = 0; y < span; ++y) for (int x = 0; x < span; ++x) {
+                const float px = float(x - reach) + .5F, py = float(y - reach) + .5F;
+                const Vec2 local{(px * c + py * n) / across, (py * c - px * n) / radius};
+                bool inside = false;
+                for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++)
+                    if ((outline[i].y > local.y) != (outline[j].y > local.y)
+                        && local.x < (outline[j].x - outline[i].x) * (local.y - outline[i].y) / (outline[j].y - outline[i].y) + outline[i].x)
+                        inside = !inside;
+                // Light falls from the upper left whatever way the petal turns.
+                if (inside) cell[std::size_t(y)][std::size_t(x)] = px + py < -.68F * radius ? 2 : px + py > .7F * radius ? 0 : 1;
+            }
+            const auto filled = [&](int x, int y, int limit) {
+                return x >= 0 && y >= 0 && x < span && y < span && cell[std::size_t(y)][std::size_t(x)] >= 0 && cell[std::size_t(y)][std::size_t(x)] <= limit;
+            };
+            for (int ring = 3; ring <= 4; ++ring) {
+                auto next = cell;
+                for (int y = 0; y < span; ++y) for (int x = 0; x < span; ++x)
+                    if (cell[std::size_t(y)][std::size_t(x)] < 0
+                        && (filled(x - 1, y, ring - 1) || filled(x + 1, y, ring - 1) || filled(x, y - 1, ring - 1) || filled(x, y + 1, ring - 1)))
+                        next[std::size_t(y)][std::size_t(x)] = ring;
+                cell = next;
+            }
+            auto& stamp = made[std::size_t((s * turns + t) * tilts + w)];
+            for (int y = 0; y < span; ++y) for (int x = 0; x < span;) {
+                const int tone = cell[std::size_t(y)][std::size_t(x)];
+                int end = x + 1;
+                while (end < span && cell[std::size_t(y)][std::size_t(end)] == tone) ++end;
+                if (tone >= 0) stamp.runs.push_back({std::int8_t(x - reach), std::int8_t(y - reach), std::int8_t(end - x), std::int8_t(tone)});
+                x = end;
+            }
+        }
+        return made;
+    }();
+    return stamps[std::size_t((std::clamp(size, 0, sizes - 1) * turns + ((turn % turns) + turns) % turns) * tilts + std::clamp(tilt, 0, tilts - 1))];
+}
+inline void drawSakuraPetal(PixelCanvas& canvas, const PetalVisual& petal, const SakuraPalette& palette) {
     const float alpha = pixelOpacity(petal.opacity);
-    if (alpha <= 0 || petal.radius <= 0) return;
-    const float angleCos = std::cos(petal.angle), angleSin = std::sin(petal.angle);
-    const float width = petal.radius * petal.flutter;
-    const auto place = [&](Vec2 local) {
-        const auto x = local.x * width, y = local.y * petal.radius;
-        return Vec2{petal.position.x + x*angleCos - y*angleSin,
-                    petal.position.y + x*angleSin + y*angleCos};
-    };
-    std::array<Vec2, outline.size()> border{};
-    std::transform(outline.begin(), outline.end(), border.begin(), place);
-    const auto shade = std::clamp(int(petal.shade * float(pink.size())), 0, int(pink.size()) - 1);
-    constexpr float cell = 1.5F;
-    canvas.pixelPolygon(border, cell, pink[std::size_t(shade)], alpha);
-    std::array<Vec2, glint.size()> light{};
-    std::transform(glint.begin(), glint.end(), light.begin(), place);
-    canvas.pixelPolygon(light, cell, 0xffc1d5, alpha);
+    if (alpha <= 0 || petal.radius <= 0 || !std::isfinite(petal.angle)) return;
+    constexpr float turns = 16.F / 6.2831853F;
+    const auto& stamp = petalStamp(petal.radius < 4.3F ? 0 : petal.radius < 5.2F ? 1 : 2,
+                                   int(std::lround(std::fmod(petal.angle, 6.2831853F) * turns)),
+                                   petal.flutter < .7F ? 0 : petal.flutter < .87F ? 1 : 2);
+    const auto shade = std::size_t(std::clamp(int(petal.shade * float(palette.petal.size())), 0, int(palette.petal.size()) - 1));
+    const float inner = pixelOpacity(.34F * petal.glow * alpha, 48.F), outer = pixelOpacity(.15F * petal.glow * alpha, 48.F);
+    constexpr float cell = PixelCanvas::pixel;
+    const float left = std::round(petal.position.x), top = std::round(petal.position.y);
+    for (const auto& run : stamp.runs) {
+        const float strength = run.tone == 3 ? inner : run.tone == 4 ? outer : alpha;
+        if (strength <= 0) continue;
+        const std::uint32_t rgb = run.tone >= 3 ? palette.glow : run.tone == 2 ? palette.glint : run.tone == 0 ? palette.edge : palette.petal[shade];
+        canvas.rect(left + float(run.x) * cell, top + float(run.y) * cell, float(run.length) * cell, cell, rgb, strength);
+    }
+}
+// Two steps of light around a blossom, on the same grid as the petals.
+inline void drawSakuraHalo(PixelCanvas& canvas, const HaloVisual& halo, const SakuraPalette& palette) {
+    if (halo.radius <= 0 || halo.opacity <= 0) return;
+    constexpr float cell = PixelCanvas::pixel;
+    const float left = std::round(halo.center.x), top = std::round(halo.center.y);
+    for (const auto& [extra, strength] : {std::pair{5.5F, .13F}, std::pair{2.5F, .2F}}) {
+        const int reach = std::max(1, int(std::lround((halo.radius + extra) / cell)));
+        const float alpha = pixelOpacity(strength * halo.opacity, 48.F);
+        for (int y = -reach; y < reach; ++y) {
+            const float dy = float(y) + .5F;
+            const int half = int(std::lround(std::sqrt(std::max(0.F, float(reach * reach) - dy * dy))));
+            if (half > 0) canvas.rect(left - float(half) * cell, top + float(y) * cell, float(2 * half) * cell, cell, palette.glow, alpha);
+        }
+    }
 }
 } // namespace te

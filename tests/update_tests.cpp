@@ -5,10 +5,52 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QtTest>
+#ifdef Q_OS_WIN
+#include "core/WindowsInstallerTrust.h"
+#endif
 
 class UpdateTests final : public QObject {
     Q_OBJECT
 private slots:
+#ifdef Q_OS_WIN
+    void rejectsUnsignedWindowsInstallerAndMissingTrust() {
+        using Trust = te::WindowsInstallerTrust;
+        const auto executable = QCoreApplication::applicationFilePath();
+        QCOMPARE(Trust(executable, {}).status(), Trust::Status::Unconfigured);
+        const QByteArray configuredPin(64, '0');
+        QTemporaryDir workspace;
+        QVERIFY(workspace.isValid());
+        QCOMPARE(Trust(workspace.filePath("absent.exe"), configuredPin).status(), Trust::Status::VerificationFailed);
+        const auto unsignedFile = workspace.filePath("unsigned.exe");
+        QVERIFY(QFile::copy(executable, unsignedFile));
+        QCOMPARE(Trust(unsignedFile, configuredPin).status(), Trust::Status::Unsigned);
+    }
+
+    void checksTheVerifiedWindowsSigner() {
+        using Trust = te::WindowsInstallerTrust;
+        const auto signedPath = qEnvironmentVariable("TFX_TEST_SIGNED_EXE");
+        const auto signedPin = qgetenv("TFX_TEST_SIGNED_EXE_SHA256");
+        if (signedPath.isEmpty() || signedPin.isEmpty()) QSKIP("Set a signed PE fixture and its leaf SHA-256");
+        QCOMPARE(Trust(signedPath, signedPin).status(), Trust::Status::Trusted);
+        QByteArray wrongPin = signedPin;
+        wrongPin[0] = wrongPin[0] == '0' ? '1' : '0';
+        QCOMPARE(Trust(signedPath, wrongPin).status(), Trust::Status::WrongPublisher);
+
+        QTemporaryDir workspace;
+        QVERIFY(workspace.isValid());
+        const auto tamperedPath = workspace.filePath("tampered.exe");
+        QVERIFY(QFile::copy(signedPath, tamperedPath));
+        QFile tampered(tamperedPath);
+        QVERIFY(tampered.open(QIODevice::ReadWrite));
+        QVERIFY(tampered.seek(0x20)); // DOS header bytes are covered by Authenticode.
+        char byte;
+        QVERIFY(tampered.getChar(&byte));
+        QVERIFY(tampered.seek(0x20));
+        QVERIFY(tampered.putChar(byte ^ 1));
+        tampered.close();
+        QCOMPARE(Trust(tamperedPath, signedPin).status(), Trust::Status::VerificationFailed);
+    }
+#endif
     void comparesVersions() {
         const QByteArray answer = "{\"mac\":{\"version\":\"0.5.24\",\"size\":1},\"win\":{\"version\":\"0.5.19\"}}";
         QCOMPARE(te::ReleaseNotice::newer(answer, "mac", "0.5.23"), QStringLiteral("0.5.24"));

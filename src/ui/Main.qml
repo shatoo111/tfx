@@ -8,7 +8,7 @@ ApplicationWindow {
     required property var preferences
     required property var controller
     property bool initiallyHidden: false
-    readonly property var themeNames: ["Снегопад", "Дождь", "Сакура", "Осенние листья", "The United States", "Звёздная пыль", "8 бит", "Чёрная дыра", "Котик", "Аквариум"]
+    readonly property var themeNames: preferences.themeNames
     readonly property bool parade: preferences.effect === 4
     readonly property bool flightTheme: parade || preferences.effect === 5
     readonly property bool ambient: preferences.effect >= 3
@@ -16,11 +16,20 @@ ApplicationWindow {
     readonly property bool blackHole: preferences.effect === 7
     readonly property bool cat: preferences.effect === 8
     readonly property bool aquarium: preferences.effect === 9
+    readonly property bool petrick: preferences.effect === 10
+    readonly property bool verity: preferences.effect === 11
+    function duration(seconds) {
+        if (seconds < 60) return seconds + " с"
+        const remainder = seconds % 60
+        return Math.floor(seconds / 60) + " мин" + (remainder ? " " + remainder + " с" : "")
+    }
+    readonly property string verityIdleLabel: duration(preferences.verityIdleSeconds)
     readonly property var coatNames: ["Рыжий", "Чёрный", "Серый", "Белый"]
     readonly property var intensityNames: cat ? ["Один", "Два", "Три"] : aquarium ? ["Немного", "Обычно", "Много"] : parade ? ["Редкий", "Обычный", "Частый"]
         : (sakura || ambient) ? ["Редкие", "Обычные", "Густые"] : raining ? ["Лёгкий", "Обычный", "Ливень"] : ["Лёгкий", "Обычный", "Метель"]
     readonly property string intensityTitle: cat ? "Клубки" : aquarium ? "Обитатели" : blackHole ? "Звёзды" : parade ? "Салют" : "Интенсивность"
     readonly property bool sakura: preferences.effect === 2
+    readonly property var sakuraNames: ["Розовая", "Лиловая", "Фиолетовая", "Синяя", "Голубая", "Мятная", "Лаймовая", "Золотая", "Коралловая", "Белая", "Свой цвет"]
     readonly property string angleLabel: Math.abs(preferences.sakuraAngle) < 0.5 ? "↓ 0°" : (preferences.sakuraAngle < 0 ? "↙ " : "↘ ") + Math.round(Math.abs(preferences.sakuraAngle)) + "°"
     readonly property bool raining: preferences.effect === 1
     readonly property bool compact: width < 860
@@ -32,7 +41,7 @@ ApplicationWindow {
     readonly property bool animating: shown && awake && !controller.reducedMotion && !preferences.economy
     property int shownEffect: preferences.effect
     readonly property int gutter: compact ? 22 : 32
-    readonly property string mood: ["Немного зимы", "Дождливое настроение", "Время цветения", "Золотая пора", "Парад 4 июля", "Загадай желание", "Нажми старт", "Горизонт событий", "Мур-мур", "Тихая глубина"][preferences.effect]
+    readonly property string mood: ["Немного зимы", "Дождливое настроение", "Время цветения", "Золотая пора", "Парад 4 июля", "Загадай желание", "Нажми старт", "Горизонт событий", "Мур-мур", "Тихая глубина", "Хрум-хрум", "Улыбнись"][preferences.effect]
     readonly property string windLabel: Math.abs(preferences.wind) < 0.02 ? "Штиль"
         : (preferences.wind < 0 ? "← " : "→ ") + Math.round(Math.abs(preferences.wind) * 100) + "%"
     width: Math.max(minimumWidth, Math.min(1120, Screen.desktopAvailableWidth - 32))
@@ -393,22 +402,105 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 530
                         spacing: root.compact ? 20 : 40
-                        Metric { caption: root.intensityTitle; value: root.intensityNames[root.preferences.intensity] }
-                        Metric { caption: root.sakura ? "Угол полёта" : root.cat ? "Окрас" : root.aquarium ? "Течение" : root.blackHole ? "Вращение" : "Ветер"; value: root.sakura ? root.angleLabel : root.cat ? root.coatNames[root.preferences.catCoat] : root.windLabel }
+                        Metric { caption: root.verity ? "Наведение" : root.petrick ? "Капуста" : root.intensityTitle; value: root.verity ? "1 с" : root.petrick ? "через 5 с" : root.intensityNames[root.preferences.intensity] }
+                        Metric { caption: root.verity ? "Без движения" : root.petrick ? "Крольчата" : root.sakura ? "Угол полёта" : root.cat ? "Окрас" : root.aquarium ? "Течение" : root.blackHole ? "Вращение" : "Ветер"; value: root.verity ? root.verityIdleLabel : root.petrick ? "раз в 20 с" : root.sakura ? root.angleLabel : root.cat ? root.coatNames[root.preferences.catCoat] : root.windLabel }
                         Metric { caption: "Плавность"; value: (root.preferences.economy ? 30 : root.preferences.fps) + " fps" }
                         Item { Layout.fillWidth: true }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    PixelTitle { text: "Погода"; Layout.fillWidth: true }
+                    PixelSwitch {
+                        objectName: "weatherLayerSwitch"
+                        checked: root.preferences.weatherEnabled
+                        onToggled: root.preferences.weatherEnabled = checked
+                        Accessible.name: "Погода"
                     }
                 }
                 ThemeGrid {
                     objectName: "themePicker"
                     Layout.fillWidth: true
-                    names: root.themeNames
-                    current: root.preferences.effect
+                    themeIds: [0, 1, 2, 3, 4, 5, 6, 7, 9]
+                    names: themeIds.map(id => root.themeNames[id])
+                    current: root.preferences.weatherEnabled ? themeIds.indexOf(root.preferences.weatherEffect) : -1
                     hero: root.preferences.retroHero
                     animating: root.animating
-                    onActivated: index => root.preferences.effect = index
+                    onActivated: index => root.preferences.effect = themeIds[index]
                     Accessible.role: Accessible.Grouping
-                    Accessible.name: "Тема эффекта"
+                    Accessible.name: "Погода"
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    PixelTitle { text: "Питомцы"; Layout.fillWidth: true }
+                    PixelSwitch {
+                        objectName: "petLayerSwitch"
+                        checked: root.preferences.petEnabled
+                        onToggled: root.preferences.petEnabled = checked
+                        Accessible.name: "Питомцы"
+                    }
+                }
+                ThemeGrid {
+                    objectName: "petPicker"
+                    Layout.fillWidth: true
+                    themeIds: [10, 11, 8]
+                    activeMask: root.preferences.petEnabled ? root.preferences.petMask : 0
+                    onToggle: theme => root.preferences.togglePet(theme)
+                    names: themeIds.map(id => root.themeNames[id])
+                    current: root.preferences.petEnabled ? themeIds.indexOf(root.preferences.petEffect) : -1
+                    hero: root.preferences.retroHero
+                    animating: root.animating
+                    onActivated: index => root.preferences.effect = themeIds[index]
+                    Accessible.role: Accessible.Grouping
+                    Accessible.name: "Питомцы"
+                }
+                // Verity's questions: how often it asks, or never. Shown while Verity walks the edge.
+                Rectangle {
+                    objectName: "verityQuizRow"
+                    Layout.fillWidth: true
+                    visible: root.preferences.petEnabled && (root.preferences.petMask & (1 << 11)) !== 0
+                    implicitHeight: quizColumn.implicitHeight + 32
+                    color: colors.panel
+                    ColumnLayout {
+                        id: quizColumn
+                        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 18; rightMargin: 18 }
+                        spacing: 12
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 14
+                            Image { source: "qrc:/assets/pixel/theme-11.png"; sourceSize: Qt.size(16, 16); width: 32; height: 32; smooth: false; Layout.preferredWidth: 32; Layout.preferredHeight: 32 }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 3
+                                Label { text: "Вопросы Verity"; color: root.ink; font.pixelSize: 14; font.bold: true }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: root.preferences.verityQuiz
+                                        ? "Раз в " + root.duration(root.preferences.verityQuestionSeconds) + ". Ответ — кликом. Ошибка или 20 секунд тишины разозлят Verity."
+                                        : "Выключены"
+                                    color: root.muted
+                                    font.pixelSize: 12
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                            PixelSwitch {
+                                objectName: "verityQuizSwitch"
+                                checked: root.preferences.verityQuiz
+                                onToggled: root.preferences.verityQuiz = checked
+                                Accessible.name: "Вопросы Verity"
+                            }
+                        }
+                        PixelSlider {
+                            objectName: "verityQuestionSlider"
+                            Layout.fillWidth: true
+                            enabled: root.preferences.verityQuiz
+                            opacity: enabled ? 1 : .4
+                            from: 60; to: 1800; stepSize: 30
+                            value: root.preferences.verityQuestionSeconds
+                            onMoved: root.preferences.verityQuestionSeconds = Math.round(value)
+                            Accessible.name: "Интервал вопросов Verity в секундах"
+                        }
+                    }
                 }
                 // The way to the channel, where new themes are announced.
                 Rectangle {
@@ -482,6 +574,8 @@ ApplicationWindow {
                                 viewport: scroll.contentItem
                                 windowVisible: root.shown && root.awake
                                 theme: root.preferences.effect
+                                verityIdleSeconds: root.preferences.verityIdleSeconds
+                                petWeather: root.preferences.weatherEnabled ? root.preferences.weatherEffect : -1
                                 animate: !root.controller.reducedMotion && !root.preferences.economy
                                 branchSide: root.preferences.branchSide
                                 branchWidth: root.preferences.branchWidth
@@ -489,6 +583,8 @@ ApplicationWindow {
                                 sakura: root.sakura
                                 sakuraAngle: root.preferences.sakuraAngle
                                 sakuraBranches: root.preferences.sakuraBranches
+                                sakuraTone: root.preferences.sakuraTone
+                                sakuraGlow: root.preferences.sakuraGlow
                                 interaction: root.preferences.interaction
                                 raining: root.raining
                                 frameRate: root.preferences.fps
@@ -512,6 +608,7 @@ ApplicationWindow {
                         ColumnLayout {
                             Layout.fillWidth: true
                             objectName: "intensityControls"
+                            visible: !root.petrick && !root.verity
                             spacing: 10
                             Label { text: root.intensityTitle; color: root.muted; font.pixelSize: 12 }
                             RowLayout {
@@ -621,14 +718,52 @@ ApplicationWindow {
                                 onMoved: root.preferences.flightPause = Math.round(value)
                                 Accessible.name: "Пауза между гостями в секундах"
                             }
+                            Label { text: "Дальность притяжения питомцев · " + root.preferences.petPullRange + "% ширины"; color: root.ink; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                            PixelSlider {
+                                objectName: "petPullRangeSlider"
+                                Layout.fillWidth: true
+                                from: 10; to: 90; stepSize: 5
+                                value: root.preferences.petPullRange
+                                onMoved: root.preferences.petPullRange = Math.round(value)
+                                Accessible.name: "Дальность притяжения питомцев"
+                            }
+                            Label { text: "Сила притяжения питомцев · " + root.preferences.petPullStrength + "%"; color: root.ink; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                            PixelSlider {
+                                objectName: "petPullStrengthSlider"
+                                Layout.fillWidth: true
+                                from: 25; to: 250; stepSize: 5
+                                value: root.preferences.petPullStrength
+                                onMoved: root.preferences.petPullStrength = Math.round(value)
+                                Accessible.name: "Сила притяжения питомцев"
+                            }
+                        }
+                        ColumnLayout {
+                            visible: root.verity
+                            Layout.fillWidth: true
+                            spacing: 8
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label { text: "Время без движения курсора"; color: root.muted; font.pixelSize: 12; Layout.fillWidth: true }
+                                Label { text: root.verityIdleLabel; color: root.ink; font.pixelSize: 12 }
+                            }
+                            PixelSlider {
+                                objectName: "verityIdleSlider"
+                                Layout.fillWidth: true
+                                from: 30; to: 600; stepSize: 1
+                                value: root.preferences.verityIdleSeconds
+                                onMoved: root.preferences.verityIdleSeconds = Math.round(value)
+                                Accessible.name: "Время без движения курсора в секундах"
+                            }
                         }
                         Label {
                             objectName: "sceneHint"
-                            visible: root.blackHole || root.cat || root.aquarium
+                            visible: root.blackHole || root.cat || root.aquarium || root.petrick || root.verity
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
                             text: root.blackHole ? "Маленькая дыра живёт в правом нижнем углу. Задержите на ней курсор: она вырастет и рассыплется искрами."
                                 : root.cat ? "Кот гуляет вдоль нижнего края. Погладьте его курсором, и он замурлычет. Толкните клубок, и кот побежит за ним."
+                                : root.petrick ? "Кролик Petrick гоняется за капустой вдоль нижнего края. Догонит — съест целиком, а через 5 секунд появится новая. Толкните капусту курсором, а если нажать на кролика, разбегутся крольчата (раз в 20 секунд)."
+                                : root.verity ? "Задержите курсор на Verity на секунду или оставьте его неподвижным в окне на выбранное время, и он бросится вдогонку. Нажмите на него, и он полетит за курсором. Иногда Verity задаёт вопрос: ответьте кликом, иначе он разозлится."
                                 : "Рыбки плавают вдоль нижнего края и пугаются курсора, а иглобрюх надувается. Сундук в углу открывается при наведении."
                             color: root.muted
                             font.pixelSize: 12
@@ -676,7 +811,78 @@ ApplicationWindow {
                             }
                         }
                         ColumnLayout {
-                            visible: !root.cat
+                            visible: root.sakura
+                            Layout.fillWidth: true
+                            spacing: 5
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label { Layout.fillWidth: true; text: "Цвет сакуры"; color: root.muted; font.pixelSize: 12 }
+                                Label { objectName: "sakuraColorName"; text: root.sakuraNames[root.preferences.sakuraColor]; color: root.ink; font.pixelSize: 12 }
+                            }
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: 6
+                                Repeater {
+                                    model: root.sakuraNames
+                                    delegate: ColorSwatch {
+                                        required property int index
+                                        required property string modelData
+                                        objectName: "sakuraColor" + index
+                                        tone: index < root.preferences.sakuraShades.length ? root.preferences.sakuraShades[index] : root.preferences.sakuraCustom
+                                        rainbow: index === root.preferences.sakuraShades.length
+                                        selected: root.preferences.sakuraColor === index
+                                        onClicked: root.preferences.sakuraColor = index
+                                        Accessible.name: "Цвет сакуры · " + modelData
+                                        Accessible.role: Accessible.RadioButton
+                                        Accessible.checkable: true
+                                        Accessible.checked: selected
+                                    }
+                                }
+                            }
+                            ColumnLayout {
+                                objectName: "sakuraCustomControls"
+                                visible: root.preferences.sakuraColor === root.preferences.sakuraShades.length
+                                Layout.fillWidth: true
+                                Layout.topMargin: 6
+                                spacing: 0
+                                Repeater {
+                                    model: [["R", 16, "#ff6a6a"], ["G", 8, "#6fe07a"], ["B", 0, "#6f9bff"]]
+                                    delegate: RowLayout {
+                                        id: channel
+                                        required property int index
+                                        required property var modelData
+                                        readonly property int shift: modelData[1]
+                                        readonly property int amount: (root.preferences.sakuraCustom >> shift) & 255
+                                        Layout.fillWidth: true
+                                        spacing: 12
+                                        Label { text: channel.modelData[0]; color: channel.modelData[2]; font.family: colors.pixelFont; font.pixelSize: 16; renderType: Text.NativeRendering; Layout.alignment: Qt.AlignBottom }
+                                        PixelSlider {
+                                            objectName: "sakura" + channel.modelData[0] + "Slider"
+                                            hero: channel.index
+                                            Layout.fillWidth: true
+                                            from: 0; to: 255; stepSize: 1
+                                            value: channel.amount
+                                            onMoved: root.preferences.sakuraCustom = (root.preferences.sakuraCustom & ~(255 << channel.shift)) | (Math.round(value) << channel.shift)
+                                            Accessible.name: "Цвет сакуры, канал " + channel.modelData[0]
+                                        }
+                                        Label { text: channel.amount; color: root.ink; font.pixelSize: 12; horizontalAlignment: Text.AlignRight; Layout.preferredWidth: 30; Layout.alignment: Qt.AlignBottom }
+                                    }
+                                }
+                            }
+                            SettingRow {
+                                Layout.topMargin: 8
+                                title: "Свечение"
+                                detail: "Лепестки и цветы мягко светятся"
+                                control: PixelSwitch {
+                                    objectName: "sakuraGlowSwitch"
+                                    checked: root.preferences.sakuraGlow
+                                    onToggled: root.preferences.sakuraGlow = checked
+                                    Accessible.name: "Свечение сакуры"
+                                }
+                            }
+                        }
+                        ColumnLayout {
+                            visible: !root.cat && !root.petrick && !root.verity
                             Layout.fillWidth: true
                             spacing: 5
                             RowLayout {
@@ -817,7 +1023,7 @@ ApplicationWindow {
                         }
                         SettingRow {
                             title: "Реакция на курсор"
-                            detail: root.sakura ? "Лепестки мягко разлетаются от мыши" : root.raining ? "Касайтесь травы движением мыши" : "Смахивайте снег движением мыши"
+                            detail: root.verity ? "Verity реагирует на наведение и неподвижный курсор" : root.sakura ? "Лепестки мягко разлетаются от мыши" : root.raining ? "Касайтесь травы движением мыши" : "Смахивайте снег движением мыши"
                             control: PixelSwitch {
                                 objectName: "interactionSwitch"
                                 checked: root.preferences.interaction
@@ -827,7 +1033,7 @@ ApplicationWindow {
                         }
                         PixelButton {
                             objectName: "clearSnowButton"
-                            visible: !root.raining && !root.sakura
+                            visible: root.preferences.weatherEnabled && root.preferences.weatherEffect === 0
                             text: "Очистить снег"
                             Layout.fillWidth: true
                             onClicked: root.controller.clearSnow()
@@ -901,10 +1107,27 @@ ApplicationWindow {
                     font.pixelSize: 12
                 }
             }
-            // The ground of the level.
+            // The ground of the level, like the footer of the site: the turf hangs over dark green
+            // earth that runs from edge to edge down to the bottom of the window. The last rows step
+            // in like the corners of the window frame.
             Item {
+                id: ground
                 Layout.fillWidth: true
-                implicitHeight: 128
+                Layout.leftMargin: 4 - root.gutter
+                Layout.rightMargin: 4 - root.gutter
+                implicitHeight: 172
+                readonly property int inset: root.gutter - 4
+                Repeater {
+                    model: 3
+                    Rectangle {
+                        required property int index
+                        x: index * 4
+                        y: 38
+                        width: ground.width - 2 * x
+                        height: ground.height - y - (2 - index) * 4
+                        color: "#1b1d1a"
+                    }
+                }
                 Rectangle { y: 34; width: parent.width; height: 4; color: "#7be05a" }
                 Image {
                     y: 38
@@ -917,16 +1140,19 @@ ApplicationWindow {
                     horizontalAlignment: Image.AlignLeft
                     source: "qrc:/assets/pixel/turf.png"
                 }
-                LedgeWalker { hero: 2; ledge: parent.width; y: 5; animating: root.animating }
+                Item {
+                    x: ground.inset
+                    width: ground.width - 2 * ground.inset
+                    LedgeWalker { hero: 2; ledge: parent.width; y: 5; animating: root.animating }
+                }
                 PixelButton {
                     objectName: "quitButton"
-                    anchors { right: parent.right; bottom: parent.bottom }
+                    anchors { right: parent.right; bottom: parent.bottom; rightMargin: ground.inset; bottomMargin: 44 }
                     text: "Выйти"
                     onClicked: quitDialog.open()
                     Accessible.name: "Завершить приложение"
                 }
             }
-            Item { Layout.preferredHeight: 4 }
         }
     }
     Connections {

@@ -64,9 +64,12 @@ void BlackHoleEffect::advance(float seconds, CursorSample cursor) {
     while (stars_.size() < target) { stars_.emplace_back(); spawn(stars_.back(), true); }
     stars_.resize(target);
     for (auto& s : stars_) {
-        const float gap = c.x - s.point.x, pull = 1 + 5 * std::max(0.F, 1 - std::abs(gap) / 190) * (1 + 1.5F * charge_);
-        s.point.x += s.speed * pull * dt;
-        s.point.y += (c.y - s.point.y) * std::min(1.F, dt * 2.2F * std::max(0.F, 1 - std::abs(gap) / 130));
+        const float gap = c.x - s.point.x;
+        const float strength = s.point.x >= width_ * .5F
+            ? 1.F - .7F * std::clamp(std::abs(gap) / std::max(1.F, c.x - width_ * .5F), 0.F, 1.F)
+            : 0.F;
+        s.point.x += s.speed * (1.F + 7.F * strength * (1.F + charge_)) * dt;
+        s.point.y += (c.y - s.point.y) * std::min(1.F, dt * 6.F * strength);
         if (gap < 8) spawn(s, false);
     }
     if (travel_ < 0) {
@@ -77,8 +80,12 @@ void BlackHoleEffect::advance(float seconds, CursorSample cursor) {
             lane_ = range(15, 30);
         }
     } else {
-        const float gap = c.x - (travel_ - 14);
-        travel_ += travelSpeed * (1 + 1.6F * std::max(0.F, 1 - gap / 150)) * dt;
+        const float x = travel_ - 14.F;
+        const float gap = c.x - x;
+        const float strength = x >= width_ * .5F
+            ? 1.F - .65F * std::clamp(gap / std::max(1.F, c.x - width_ * .5F), 0.F, 1.F)
+            : 0.F;
+        travel_ += travelSpeed * (1.F + 4.F * strength) * dt;
         if (travel_ - 14 > c.x - 4) { travel_ = -1; wait_ = float(config_.flightPause) * range(.85F, 1.15F); erupt(.12F); }
     }
     for (auto& s : sparks_) {

@@ -75,7 +75,7 @@ private slots:
             QCOMPARE(settings.effect(), 0);
         }
         // Disk identifiers never collide with earlier themes.
-        const std::array<std::pair<te::EffectKind,int>,4> ids{{{te::EffectKind::Retro,7},{te::EffectKind::BlackHole,8},{te::EffectKind::Cat,9},{te::EffectKind::Aquarium,10}}};
+        const std::array<std::pair<te::EffectKind,int>,6> ids{{{te::EffectKind::Retro,7},{te::EffectKind::BlackHole,8},{te::EffectKind::Cat,9},{te::EffectKind::Aquarium,10},{te::EffectKind::Petrick,11},{te::EffectKind::Verity,12}}};
         for (const auto& [kind, id] : ids) {
             { te::Settings settings(path); settings.setEffect(int(kind)); }
             QCOMPARE(QSettings(path, QSettings::IniFormat).value("effect/kind").toInt(), id);
@@ -85,6 +85,95 @@ private slots:
             QCOMPARE(restored.catCoat(), 3);
             if (kind == te::EffectKind::BlackHole) { QCOMPARE(restored.flightPause(), 20); QCOMPARE(restored.intensity(), 2); }
         }
+    }
+    void savesVerityIdleDelay() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("verity.ini");
+        {
+            te::Settings settings(path);
+            settings.setEffect(int(te::EffectKind::Verity));
+            QCOMPARE(settings.verityIdleSeconds(), 30);
+            settings.setVerityIdleSeconds(10);
+            QCOMPARE(settings.verityIdleSeconds(), 30);
+            settings.setVerityIdleSeconds(900);
+            QCOMPARE(settings.verityIdleSeconds(), 600);
+            settings.setVerityIdleSeconds(185);
+            settings.setVerityQuestionSeconds(225);
+            settings.setEffect(int(te::EffectKind::Snow));
+        }
+        te::Settings restored(path);
+        restored.setEffect(int(te::EffectKind::Petrick));
+        QCOMPARE(restored.effectName(), QStringLiteral("Petrick"));
+        restored.setEffect(int(te::EffectKind::Verity));
+        QCOMPARE(restored.effectName(), QStringLiteral("Verity"));
+        QCOMPARE(restored.verityIdleSeconds(), 185);
+    }
+    void savesWeatherAndPetIndependently() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("layers.ini");
+        {
+            QSettings legacy(path, QSettings::IniFormat);
+            legacy.setValue("effect/kind", 11);
+        }
+        {
+            te::Settings settings(path);
+            QVERIFY(!settings.weatherEnabled() && settings.petEnabled());
+            QCOMPARE(settings.petEffect(), int(te::EffectKind::Petrick));
+            settings.setEffect(int(te::EffectKind::Rain));
+            settings.setInteraction(false);
+            settings.setEffect(int(te::EffectKind::Verity));
+            settings.setVerityIdleSeconds(185);
+            settings.setVerityQuestionSeconds(225);
+            QVERIFY(settings.weatherEnabled() && settings.petEnabled());
+            QCOMPARE(settings.weatherConfig().kind, te::EffectKind::Rain);
+            QVERIFY(!settings.weatherConfig().interaction && settings.petConfig().interaction);
+            settings.setWeatherEnabled(false);
+        }
+        te::Settings restored(path);
+        QVERIFY(!restored.weatherEnabled() && restored.petEnabled());
+        QCOMPARE(restored.weatherEffect(), int(te::EffectKind::Rain));
+        QCOMPARE(restored.petEffect(), int(te::EffectKind::Verity));
+        QCOMPARE(restored.petConfig().verityIdleSeconds, 185);
+        QCOMPARE(restored.petConfig().verityQuestionSeconds, 225);
+    }
+    void persistsPetGroupAndPullSettings() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("pets.ini");
+        {
+            te::Settings settings(path);
+            settings.setEffect(int(te::EffectKind::Petrick));
+            settings.setEffect(int(te::EffectKind::Verity));
+            QCOMPARE(settings.activePets().size(), 2);
+            settings.setEffect(int(te::EffectKind::BlackHole));
+            settings.setPetPullRange(65);
+            settings.setPetPullStrength(175);
+            settings.togglePet(int(te::EffectKind::Petrick));
+            settings.setEffect(int(te::EffectKind::Cat));
+        }
+        te::Settings restored(path);
+        QCOMPARE(restored.activePets().size(), 2);
+        QVERIFY(restored.petMask() & te::petBit(te::EffectKind::Verity));
+        QVERIFY(restored.petMask() & te::petBit(te::EffectKind::Cat));
+        QCOMPARE(restored.weatherConfig().petPullRange, 65);
+        QCOMPARE(restored.weatherConfig().petPullStrength, 175);
+    }
+    void movesLegacyCatIntoPets() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("cat.ini");
+        {
+            QSettings legacy(path, QSettings::IniFormat);
+            legacy.setValue("effect/kind", 9);
+            legacy.setValue("layers/weather", 9);
+            legacy.setValue("layers/weatherEnabled", true);
+            legacy.setValue("layers/petEnabled", false);
+        }
+        te::Settings restored(path);
+        QCOMPARE(restored.petEffect(), int(te::EffectKind::Cat));
+        QVERIFY(restored.petEnabled() && !restored.weatherEnabled());
     }
     void recoversInvisibleSakuraBranches() {
         QTemporaryDir dir;
@@ -170,6 +259,42 @@ private slots:
         QVERIFY(std::abs(restored.wind()+0.4)<0.001);
         restored.setSakuraAngle(900); QCOMPARE(restored.sakuraAngle(), 65.);
         restored.setEffect(99); QCOMPARE(restored.effect(), 0);
+    }
+    void sakuraColorRoundTrip() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("sakura.ini");
+        {
+            te::Settings settings(path);
+            QCOMPARE(settings.sakuraColor(), 0);
+            settings.setEffect(int(te::EffectKind::Sakura));
+            settings.setSakuraColor(1);
+        }
+        {
+            te::Settings restarted(path);
+            QCOMPARE(restarted.sakuraColor(), 1);
+            restarted.setSakuraColor(0);
+        }
+        {
+            te::Settings restarted(path);
+            QCOMPARE(restarted.sakuraColor(), 0);
+            QVERIFY(restarted.sakuraGlow());
+            QCOMPARE(restarted.sakuraShades().size(), 10);
+            for (int i = 0; i < 10; ++i) {
+                restarted.setSakuraColor(i);
+                QCOMPARE(restarted.sakuraTone(), restarted.sakuraShades()[i]);
+            }
+            restarted.setSakuraColor(te::sakuraCustomIndex);
+            restarted.setSakuraCustom(0x12abcd);
+            restarted.setSakuraGlow(false);
+            QCOMPARE(restarted.sakuraTone(), 0x12abcd);
+        }
+        te::Settings restarted(path);
+        QCOMPARE(restarted.sakuraColor(), te::sakuraCustomIndex);
+        QCOMPARE(restarted.sakuraTone(), 0x12abcd);
+        QVERIFY(!restarted.sakuraGlow());
+        restarted.setSakuraColor(99);
+        QCOMPARE(restarted.sakuraColor(), 0);
     }
     void roundTrip() {
         QTemporaryDir directory;

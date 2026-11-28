@@ -3,6 +3,10 @@
 #include "effects/CatEffect.h"
 #include "effects/EffectFactory.h"
 #include "effects/ParadeEffect.h"
+#include "effects/PetrickEffect.h"
+#include "effects/VerityEffect.h"
+#include "effects/VerityQuiz.h"
+#include "effects/LayeredEffect.h"
 #include "effects/SceneSprites.h"
 #include "effects/SnowEffect.h"
 #include <algorithm>
@@ -257,8 +261,276 @@ void testAquarium() {
     check(few.fishCount() < many.fishCount() && many.fishCount() < 12, "intensity controls the fish");
 }
 
+void testPetrick() {
+    using Mode = te::PetrickEffect::Mode;
+    te::PetrickEffect hare(3);
+    hare.configure(config(te::EffectKind::Petrick)); hare.resize(1000, 640);
+    float appeared = -1, caught = -1, gone = -1, again = -1;
+    for (int i = 0; i < 60 * 40; ++i) {
+        hare.advance(1.F / 60, {});
+        const float t = float(i + 1) / 60;
+        if (appeared < 0 && hare.hasCabbage()) appeared = t;
+        if (appeared >= 0 && caught < 0 && hare.mode() == Mode::Eat) caught = t;
+        if (caught >= 0 && gone < 0 && !hare.hasCabbage()) gone = t;
+        if (gone >= 0 && again < 0 && hare.hasCabbage()) again = t;
+        check(hare.x() >= 0 && hare.x() <= 1000, "the hare stays inside the window");
+        confined(hare.frame().overlay, 1000, 640, te::edgeStrip, "the hare, cabbage and crumbs stay in the strip");
+    }
+    check(appeared > 0 && appeared < 2, "a cabbage turns up soon");
+    check(caught > appeared + .3F, "the hare chases it down");
+    check(gone - caught > te::PetrickEffect::eatSeconds - .1F && gone - caught < te::PetrickEffect::eatSeconds + .1F, "and eats it whole");
+    check(std::abs(again - gone - te::PetrickEffect::regrowSeconds) < .05F, "a new one turns up five seconds later");
+
+    te::PetrickEffect litter(4);
+    litter.configure(config(te::EffectKind::Petrick)); litter.resize(1000, 640); litter.advance(1.F / 60, {});
+    check(litter.pressable() && !litter.pressed({100, 600}) && litter.bunnyCount() == 0, "only the hare answers a click");
+    check(litter.pressed(litter.harePoint()), "a click on the hare");
+    const auto born = litter.bunnyCount();
+    check(born >= 2 && born <= std::size_t(te::PetrickEffect::maxBunnies), "lets out up to three bunnies");
+    check(!litter.pressable() && !litter.pressed(litter.harePoint()) && litter.bunnyCount() == born, "and then rests");
+    for (int i = 0; i < 60 * 8; ++i) {
+        litter.advance(1.F / 60, {});
+        confined(litter.frame().overlay, 1000, 640, te::edgeStrip, "bunnies stay in the strip");
+    }
+    check(litter.bunnyCount() == 0, "bunnies run off the window and are gone");
+    for (int i = 0; i < 60 * 11; ++i) litter.advance(1.F / 60, {});
+    check(!litter.pressable(), "for twenty seconds");
+    for (int i = 0; i < 60 * 2; ++i) litter.advance(1.F / 60, {});
+    check(litter.pressable() && litter.pressed(litter.harePoint()), "after which he can be clicked again");
+
+    te::PetrickEffect still(5);
+    auto calm = config(te::EffectKind::Petrick); calm.interaction = false;
+    still.configure(calm); still.resize(1000, 640); still.advance(1.F / 60, {});
+    check(!still.pressable() && !still.pressed(still.harePoint()) && still.bunnyCount() == 0, "clicks can be switched off");
+}
+
+void testVerity() {
+    using Mode = te::VerityEffect::Mode;
+    te::VerityEffect face;
+    auto options = config(te::EffectKind::Verity);
+    face.configure(options);
+    face.resize(800, 600);
+    constexpr float dt = 1.F / 32;
+    constexpr te::CursorSample idle{{700, 120}, true};
+    const auto wait = [&](int frames, te::CursorSample pointer) {
+        for (int i = 0; i < frames; ++i) face.advance(dt, pointer);
+    };
+
+    wait(30 * 32, idle);
+    check(face.mode() == Mode::Calm, "Verity waits for the default 30 seconds");
+    wait(1, idle);
+    check(face.mode() == Mode::Windup, "Verity starts the idle reaction at its threshold");
+    wait(8, idle);
+    check(face.mode() == Mode::Chase, "Verity chases after the windup");
+    wait(35 * 32, idle);
+    check(face.mode() == Mode::Calm, "one parked cursor does not repeat the idle reaction");
+
+    options.verityIdleSeconds = 600;
+    face.configure(options);
+    wait(600 * 32, idle);
+    check(face.mode() == Mode::Calm, "Verity respects the selected 600-second delay");
+    wait(1, {{720, 120}, true});
+    check(face.mode() == Mode::Calm, "moving the cursor resets the idle clock");
+    wait(600 * 32, {{720, 120}, true});
+    check(face.mode() == Mode::Windup, "a second full idle period can trigger Verity");
+
+    face.clear();
+    for (int i = 0; i < 31; ++i) face.advance(dt, {face.faceCenter(), true});
+    check(face.mode() == Mode::Calm, "hover has its own one-second delay");
+    face.advance(dt, {face.faceCenter(), true});
+    check(face.mode() == Mode::Windup, "hover triggers independently of the idle duration");
+
+    face.clear();
+    options.verityIdleSeconds = 30;
+    face.configure(options);
+    wait(20 * 32, idle);
+    wait(1, {});
+    wait(20 * 32, idle);
+    check(face.mode() == Mode::Calm, "leaving the window discards partial idle time");
+    face.clear();
+    face.advance(dt, {});
+    const auto resting = face.faceCenter();
+    check(!face.pressed({5, 5}), "clicking away from Verity leaves the scene alone");
+    check(face.pressed(resting) && face.mode() == Mode::Follow, "clicking Verity starts full-window follow");
+    const auto burst = face.frame().overlay.size();
+    const te::CursorSample upperRight{{700, 100}, true};
+    wait(3 * 32, upperRight);
+    check(face.faceCenter().x > resting.x + 100 && face.faceCenter().y < resting.y - 200,
+        "Verity follows the pointer horizontally and vertically");
+    check(burst > 0 && face.mode() == Mode::Follow, "the click draws a burst and the follow continues");
+    wait(8 * 32, upperRight);
+    check(face.mode() == Mode::Calm && face.faceCenter().y > 560, "Verity returns to the lower edge");
+    options.interaction = false;
+    face.configure(options);
+    wait(31 * 32, idle);
+    check(face.mode() == Mode::Calm, "the cursor switch disables Verity reactions");
+}
+
+void testVerityQuizAndWeather() {
+    using Mode = te::VerityEffect::Mode;
+    te::VerityEffect face(8);
+    auto options = config(te::EffectKind::Verity);
+    options.verityQuestionSeconds = 60;
+    face.configure(options);
+    face.resize(800, 600);
+    constexpr float dt = 1.F / 16.F;
+    const auto run = [&](int frames, te::CursorSample cursor = {}) {
+        for (int i = 0; i < frames; ++i) face.advance(dt, cursor);
+    };
+    run(61 * 16);
+    check(face.question() < 0, "quiz is paused when Telegram is not active");
+    face.setQuizAvailable(true);
+    run(60 * 16 - 1);
+    check(face.question() < 0, "quiz observes the configured minimum");
+    run(1);
+    const int first = face.question();
+    check(first >= 0, "Verity asks a question");
+    face.answer(te::verityQuestions[first].correct);
+    check(face.mode() == Mode::Calm && face.question() < 0, "the right answer does not anger Verity");
+    run(60 * 16);
+    check(face.question() >= 0 && face.question() != first, "the next question is different");
+    face.answer((te::verityQuestions[face.question()].correct + 1) % 3);
+    check(face.mode() == Mode::Angry && face.question() < 0, "a wrong answer triggers anger");
+    run(14 * 16, {{650, 100}, true});
+    check(face.mode() == Mode::Angry && face.faceCenter().y < 150, "angry Verity follows the cursor for at least 15 seconds");
+    run(17 * 16, {{650, 100}, true});
+    check(face.mode() != Mode::Angry, "anger ends within 30 seconds");
+    for (int i = 0; i < 200 * 16 && face.question() < 0; ++i) face.advance(dt, {});
+    check(face.question() >= 0, "another question comes after the anger");
+    face.setQuizAvailable(false);
+    run(30 * 16);
+    check(face.question() >= 0 && face.mode() != Mode::Angry, "the answer clock waits while Telegram is in the background");
+    face.setQuizAvailable(true);
+    run(int(te::VerityEffect::answerSeconds * 16) + 2);
+    check(face.question() < 0 && face.mode() == Mode::Angry, "no answer in time angers Verity too");
+    run(31 * 16);
+    options.verityQuiz = false;
+    face.configure(options);
+    run(400 * 16);
+    check(face.question() < 0, "questions can be switched off");
+    options.verityQuiz = true;
+    face.configure(options);
+
+    face.setQuizAvailable(false);
+    face.clear();
+    face.setWeather(te::EffectKind::BlackHole, {754, 579});
+    bool pulled = false, fellFromTopLeft = false, returned = false;
+    for (int i = 0; i < 44 * 16; ++i) {
+        face.advance(dt, {});
+        if (face.mode() == Mode::Pull && !pulled) check(face.faceCenter().x >= 400, "Verity is first pulled on the right half");
+        pulled |= face.mode() == Mode::Pull;
+        fellFromTopLeft |= face.mode() == Mode::Fall && face.faceCenter().x < 70 && face.faceCenter().y < 80;
+        returned |= fellFromTopLeft && face.mode() == Mode::Calm;
+    }
+    check(pulled && fellFromTopLeft && returned, "the hole swallows Verity, then a new one falls from the upper left");
+    face.clear();
+    face.setWeather(te::EffectKind::Snow, {});
+    face.advance(dt, {});
+    check(std::ranges::any_of(face.frame().overlay, [](const auto& v) { return v.r == 224 && v.g == 245 && v.b == 255; }),
+        "the snow cap is drawn on Verity");
+    face.setWeather(te::EffectKind::Rain, {});
+    face.advance(dt, {});
+    check(std::ranges::any_of(face.frame().overlay, [](const auto& v) { return v.b > v.r && v.b > v.g; }),
+        "rain beads are drawn on Verity");
+}
+
+void testPetWeather() {
+    te::PetWeather weather;
+    weather.set(te::EffectKind::Snow, {});
+    constexpr float dt = 1.F / 32.F;
+    for (int i = 0; i < 32; ++i) weather.advance(dt, {120, 200}, 800, 220, false);
+    const float rested = weather.snow();
+    for (int i = 0; i < 12; ++i) weather.advance(dt, {120.F + float(i), 200}, 800, 220, true);
+    check(rested > .9F && weather.snow() < .2F, "moving shakes off the accumulated snow");
+    std::vector<te::ShapeVertex> falling;
+    te::PixelCanvas canvas(falling);
+    weather.drawFlakes(canvas);
+    check(!falling.empty(), "flung snow remains visible as falling flakes");
+    for (int i = 0; i < 80; ++i) weather.advance(dt, {140, 200}, 800, 220, false);
+    check(weather.snow() > .9F, "snow accumulates again after a pause");
+
+    weather.set(te::EffectKind::BlackHole, {754, 579});
+    for (int i = 0; i < 120; ++i) weather.advance(dt, {399, 580}, 800, 600, false);
+    check(!weather.carried(), "the cat and hare are safe in the left half");
+    weather.advance(dt, {400, 580}, 800, 600, false);
+    check(weather.carried(), "the vortex starts pulling from the right half");
+    weather.advance(dt, {400, 580}, 800, 600, false);
+    check(weather.pose({400, 580}).point.x > 407, "the pull is already strong at the halfway line");
+    std::optional<float> landed;
+    for (int i = 0; i < 150 && !landed; ++i) landed = weather.advance(dt, {400, 580}, 800, 600, false);
+    check(landed && *landed < 75, "a pet settles on the left after falling back");
+
+    for (auto kind : {te::EffectKind::Petrick, te::EffectKind::Cat, te::EffectKind::Verity}) {
+        auto pet = te::createEffect(kind);
+        pet->configure(config(kind));
+        pet->resize(800, 600);
+        const auto hasColor = [&pet](int red, int green, int blue) {
+            return std::ranges::any_of(pet->frame().overlay,
+                [&](const auto& vertex) { return vertex.r == red && vertex.g == green && vertex.b == blue; });
+        };
+        for (auto plain : {te::EffectKind::Snow, te::EffectKind::Sakura, te::EffectKind::Leaves, te::EffectKind::UnitedStates, te::EffectKind::Retro}) {
+            pet->setWeather(plain, {});
+            pet->advance(dt, {});
+            if (plain == te::EffectKind::Snow) continue;
+            check(!hasColor(255, 183, 214) && !hasColor(239, 157, 56) && !hasColor(236, 89, 74) && !hasColor(255, 207, 63),
+                "sakura, autumn, the parade and 8-bit leave the pets as they are");
+        }
+        pet->setWeather(te::EffectKind::Aquarium, {});
+        pet->advance(dt, {});
+        check(hasColor(243, 169, 83), "all three pets have a little aquarium fish");
+    }
+}
+
+void testWeatherWithPet() {
+    te::LayeredEffect scene;
+    const auto rain = config(te::EffectKind::Rain);
+    const auto verity = config(te::EffectKind::Verity);
+    scene.resize(800, 600);
+    scene.configure(rain, std::array{verity});
+    for (int i = 0; i < 120; ++i) scene.advance(1.F / 60, {});
+    const auto& both = scene.frame();
+    check(!both.rain.empty() && !scene.foreground()->empty(), "rain and Verity draw in the same frame");
+    const auto rainCount = both.rain.size();
+    scene.configure(rain, std::array{config(te::EffectKind::Petrick)});
+    check(scene.frame().rain.size() == rainCount, "switching the pet preserves the running weather");
+    scene.configure(rain);
+    check(!scene.frame().rain.empty() && !scene.pressable(), "turning off a pet leaves rain active");
+    scene.configure(verity);
+    scene.advance(1.F / 60, {});
+    check(scene.frame().rain.empty() && !scene.foreground()->empty() && scene.pressable(),
+        "Verity can run independently of the weather");
+}
+
+void testPetGroupAndFootprints() {
+    te::SnowEffect snow(42);
+    snow.configure(config(te::EffectKind::Snow));
+    snow.resize(800, 600);
+    snow.settle(14.F);
+    const float before = snow.depthAt(400);
+    const float untouched = snow.depthAt(550);
+    for (int i = 0; i < 8; ++i) snow.packFootprint(400.F, 1.F / 32.F);
+    check(before > 2.F && snow.depthAt(400) < before - 2.F && snow.depthAt(550) == untouched,
+        "footprints compact the snow locally");
+
+    te::LayeredEffect scene;
+    scene.resize(400, 320);
+    const auto rain = config(te::EffectKind::Rain);
+    const auto group = std::array{config(te::EffectKind::Petrick), config(te::EffectKind::Verity)};
+    scene.configure(rain, group, false);
+    bool greeted = false;
+    for (int i = 0; i < 320; ++i) {
+        scene.advance(1.F / 32.F, {});
+        greeted |= std::ranges::any_of(*scene.foreground(),
+            [](const auto& v) { return v.r == 244 && v.g == 71 && v.b == 111; });
+    }
+    check(greeted && scene.frame().rain.empty(), "two pets meet and greet with weather disabled");
+    scene.configure(rain, group);
+    for (int i = 0; i < 32; ++i) scene.advance(1.F / 32.F, {});
+    check(!scene.frame().rain.empty() && !scene.foreground()->empty(), "rain remains visible with two pets");
+}
+
 void testLifecycle() {
-    constexpr std::array kinds{te::EffectKind::Snow, te::EffectKind::BlackHole, te::EffectKind::Cat, te::EffectKind::Aquarium};
+    constexpr std::array kinds{te::EffectKind::Snow, te::EffectKind::BlackHole, te::EffectKind::Cat, te::EffectKind::Aquarium, te::EffectKind::Petrick, te::EffectKind::Verity};
     for (auto kind : kinds) {
         auto effect = te::createEffect(kind);
         auto c = config(kind, 2);
@@ -289,8 +561,8 @@ void testLifecycle() {
 
 int main() {
     try {
-        testSprites(); testDevicePixelGrid(); testParade(); testFestiveSnow(); testBlackHole(); testCat(); testAquarium(); testLifecycle();
-        std::cout << "PASS: " << checks << " assertions (sprites, New Year, black hole, cat, aquarium, lifecycle)\n";
+        testSprites(); testDevicePixelGrid(); testParade(); testFestiveSnow(); testBlackHole(); testCat(); testAquarium(); testPetrick(); testVerity(); testVerityQuizAndWeather(); testPetWeather(); testWeatherWithPet(); testPetGroupAndFootprints(); testLifecycle();
+        std::cout << "PASS: " << checks << " assertions (sprites, New Year, black hole, cat, aquarium, Petrick, Verity, lifecycle)\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "FAIL after " << checks << " checks: " << error.what() << '\n';

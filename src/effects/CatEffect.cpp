@@ -40,6 +40,7 @@ void CatEffect::resize(float w, float h) {
     x_ = std::clamp(x_, std::min(margin, w * .5F), std::max(w - margin, w * .5F));
 }
 void CatEffect::clear() {
+    weather_.clear();
     frame_.overlay.clear();
     hearts_.clear();
     mode_ = Mode::Sit;
@@ -172,10 +173,26 @@ void CatEffect::advance(float seconds, CursorSample cursor) {
     previous_ = cursor.position;
     tracked_ = cursor.inside;
     moveBalls(dt, cursor, velocity);
-    think(dt, cursor, std::hypot(velocity.x, velocity.y));
+    const float before = x_;
+    if (!weather_.carried()) think(dt, cursor, std::hypot(velocity.x, velocity.y));
+    if (const auto land = weather_.advance(dt, {x_, ground() - 15.F}, width_, ground(), std::abs(x_ - before) > dt * 13.F)) {
+        x_ = std::clamp(*land, std::min(24.F, width_ * .5F), std::max(width_ - 24.F, width_ * .5F));
+        setMode(Mode::Sit);
+    }
     for (auto& h : hearts_) { h.age += dt; h.point.y = std::max(h.point.y - 13 * dt, ground() - edgeStrip + 14); h.point.x += h.drift * dt; }
     std::erase_if(hearts_, [](const Heart& h) { return h.age > 1.4F; });
     draw();
+}
+std::optional<Vec2> CatEffect::petFeet() const {
+    if (weather_.carried()) return {};
+    return Vec2{x_, ground() - snowFooting_};
+}
+void CatEffect::greetPet(float side) {
+    if (mode_ != Mode::Chase) {
+        facing_ = side;
+        setMode(Mode::Sit);
+        purr_ = std::max(purr_, .8F);
+    }
 }
 void CatEffect::draw() {
     frame_.overlay.clear();
@@ -191,38 +208,44 @@ void CatEffect::draw() {
     const auto& coat = coats[std::size_t(config_.catCoat)];
     const std::array<Tint, 9> palette{{{'K', coat[4]}, {'b', coat[0]}, {'s', coat[1]}, {'l', coat[2]}, {'W', 0xffffff}, {'E', coat[3]}, {'n', 0xff7f92}, {'p', 0xff9dab}, {'.', 0}}};
     const bool right = facing_ > 0;
-    const float floor = ground();
+    const auto body = weather_.pose({x_, ground() - snowFooting_ - 15.F});
+    const float petX = body.point.x, floor = body.point.y + 15.F;
     switch (mode_) {
     case Mode::Sit: {
         const PixelArt& pose = purr_ > .25F ? art::catHappy : blink_ > 0 ? art::catBlink : int(time_ * 1.4F) % 3 == 0 ? art::catSitWag : art::catSit;
         const float hum = purr_ > .25F && int(time_ * 18) % 2 ? 1.F : 0.F;
-        canvas.sprite(pose, palette, x_ + hum, floor, !right);
+        canvas.sprite(pose, palette, petX + hum, floor, !right, body.opacity);
         if (swat_ > 0) {
             const float reach = std::sin(3.1416F * (1 - swat_));
-            canvas.sprite(art::catPaw, palette, x_ + swatSide_ * (9 + 4 * reach), floor - 8 - 6 * reach, swatSide_ < 0);
+            canvas.sprite(art::catPaw, palette, petX + swatSide_ * (9 + 4 * reach), floor - 8 - 6 * reach, swatSide_ < 0, body.opacity);
         }
         break;
     }
     case Mode::Walk:
-        canvas.sprite(int(stride_) % 2 ? art::catWalkB : art::catWalkA, palette, x_, floor, !right);
+        canvas.sprite(int(stride_) % 2 ? art::catWalkB : art::catWalkA, palette, petX, floor, !right, body.opacity);
         break;
     case Mode::Chase: {
         const bool bat = batWait_ > 0;
-        canvas.sprite(bat || int(stride_) % 2 ? art::catWalkB : art::catWalkA, palette, x_, floor - (!bat && int(stride_) % 2 ? 2.F : 0.F), !right);
-        if (bat) canvas.sprite(art::catPaw, palette, x_ + facing_ * 16, floor - 6, !right);
+        canvas.sprite(bat || int(stride_) % 2 ? art::catWalkB : art::catWalkA, palette, petX, floor - (!bat && int(stride_) % 2 ? 2.F : 0.F), !right, body.opacity);
+        if (bat) canvas.sprite(art::catPaw, palette, petX + facing_ * 16, floor - 6, !right, body.opacity);
         break;
     }
     case Mode::Sleep:
-        canvas.sprite(std::sin(time_ * 2) > 0 ? art::catSleepA : art::catSleepB, palette, x_, floor, !right);
+        canvas.sprite(std::sin(time_ * 2) > 0 ? art::catSleepA : art::catSleepB, palette, petX, floor, !right, body.opacity);
         for (int i = 0; i < 2; ++i) {
             const float t = std::fmod(modeAge_ * .4F + float(i) * .5F, 1.F);
             constexpr std::array<Tint, 1> letter{{{'z', 0xdfe9ff}}}, shade{{{'z', 0x31406b}}};
-            const float zx = x_ + facing_ * (4 + 10 * t), zy = floor - 20 - 15 * t, alpha = 1 - t;
-            canvas.sprite(art::letterZ, shade, zx + 1, zy + 1, false, alpha * .6F);
-            canvas.sprite(art::letterZ, letter, zx, zy, false, alpha);
+            const float zx = petX + facing_ * (4 + 10 * t), zy = floor - 20 - 15 * t, alpha = 1 - t;
+            canvas.sprite(art::letterZ, shade, zx + 1, zy + 1, false, alpha * .6F * body.opacity);
+            canvas.sprite(art::letterZ, letter, zx, zy, false, alpha * body.opacity);
         }
         break;
     }
+    weather_.drawFlakes(canvas);
+    const bool walking = mode_ == Mode::Walk || mode_ == Mode::Chase;
+    const float headY = floor - (mode_ == Mode::Sleep ? 14.F : walking ? 23.F : 24.F);
+    const float headX = petX + facing_ * (mode_ == Mode::Sleep ? -7.F : walking ? 8.F : -2.F);
+    weather_.drawAccessory(canvas, {headX, headY + 2.F}, body.point, facing_, 10.F); // Sits on the crown, between the ears.
     constexpr std::array<Tint, 3> hearts{{{'K', 0x5b1830}, {'h', 0xf4476f}, {'H', 0xffb3c4}}};
     for (const auto& h : hearts_) canvas.sprite(art::heart, hearts, h.point.x, h.point.y, false, std::min(1.F, (1.4F - h.age) * 2));
 }

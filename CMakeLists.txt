@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(TelegramEffects VERSION 0.5.24 LANGUAGES CXX)
+project(TelegramEffects VERSION 0.5.32 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,7 +13,8 @@ add_library(effects_core STATIC
     src/effects/SnowEffect.cpp src/effects/SnowField.cpp
     src/effects/SeasonalEffect.cpp src/effects/RainEffect.cpp src/effects/SakuraEffect.cpp src/effects/EffectFactory.cpp
     src/effects/RetroEffect.cpp src/effects/PixelCanvas.cpp src/effects/VectorCanvas.cpp src/effects/FestiveDecor.cpp
-    src/effects/BlackHoleEffect.cpp src/effects/CatEffect.cpp src/effects/AquariumEffect.cpp src/effects/ParadeEffect.cpp)
+    src/effects/BlackHoleEffect.cpp src/effects/CatEffect.cpp src/effects/AquariumEffect.cpp src/effects/ParadeEffect.cpp
+    src/effects/PetrickEffect.cpp src/effects/VerityEffect.cpp src/effects/LayeredEffect.cpp src/effects/PetWeather.cpp)
 target_include_directories(effects_core PUBLIC src)
 if(MSVC)
     target_compile_options(effects_core PRIVATE /W4 /permissive-)
@@ -79,7 +80,7 @@ if(TE_BUILD_APP)
         src/core/ReleaseUpdater.cpp src/core/ReleaseUpdater.h
         src/core/ReleaseNotice.cpp src/core/ReleaseNotice.h src/core/TelegramClients.h
         src/core/AppController.cpp src/core/AppController.h
-        src/core/OverlayController.cpp src/core/OverlayController.h
+        src/core/OverlayController.cpp src/core/OverlayController.h src/core/VerityPrompt.cpp src/core/VerityPrompt.h
         src/core/WindowTracker.cpp src/core/WindowTracker.h
         src/platform/NativePlatform.h
         src/settings/Settings.cpp src/settings/Settings.h)
@@ -97,7 +98,7 @@ if(TE_BUILD_APP)
     qt_add_qml_module(TelegramEffects
         URI TelegramEffects VERSION 1.0
         QML_FILES src/ui/Main.qml src/ui/SettingRow.qml src/ui/WeatherPreview.qml src/ui/TfxColors.qml
-            src/ui/PixelFrame.qml src/ui/PixelCard.qml src/ui/PixelButton.qml src/ui/PixelSwitch.qml src/ui/PixelSlider.qml
+            src/ui/PixelFrame.qml src/ui/PixelCard.qml src/ui/PixelButton.qml src/ui/ColorSwatch.qml src/ui/PixelSwitch.qml src/ui/PixelSlider.qml
             src/ui/PixelPicker.qml src/ui/PixelSparks.qml src/ui/PixelCurtain.qml src/ui/HeroSprite.qml src/ui/CoinSprite.qml
             src/ui/LedgeWalker.qml src/ui/TypedText.qml src/ui/PixelLand.qml src/ui/PixelWorld.qml src/ui/ThemeGrid.qml
             src/ui/WeatherPixels.js src/ui/LandData.js)
@@ -109,6 +110,20 @@ if(TE_BUILD_APP)
     qt_add_resources(TelegramEffects assets PREFIX "/" FILES ${theme_art} ${ui_assets})
 
     if(WIN32)
+        set(TE_WINDOWS_PUBLISHER_SHA256 "$ENV{TFX_WINDOWS_PUBLISHER_SHA256}" CACHE STRING
+            "SHA-256 fingerprint of the trusted Windows code-signing certificate (DER)")
+        if(NOT TE_WINDOWS_PUBLISHER_SHA256 STREQUAL "")
+            string(LENGTH "${TE_WINDOWS_PUBLISHER_SHA256}" publisher_fingerprint_length)
+            if(NOT publisher_fingerprint_length EQUAL 64 OR NOT TE_WINDOWS_PUBLISHER_SHA256 MATCHES "^[0-9a-fA-F]+$")
+                message(FATAL_ERROR "TE_WINDOWS_PUBLISHER_SHA256 must be a 64-digit SHA-256 fingerprint")
+            endif()
+        endif()
+        add_library(windows_installer_trust STATIC src/core/WindowsInstallerTrust.cpp)
+        target_include_directories(windows_installer_trust PUBLIC src)
+        target_compile_definitions(windows_installer_trust PUBLIC
+            TE_WINDOWS_PUBLISHER_SHA256="${TE_WINDOWS_PUBLISHER_SHA256}"
+            PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+        target_link_libraries(windows_installer_trust PUBLIC Qt6::Core PRIVATE wintrust)
         set_target_properties(TelegramEffects PROPERTIES OUTPUT_NAME tfx)
         target_sources(TelegramEffects PRIVATE
             src/platform/windows/WindowsPlatform.cpp packaging/windows/tfx-icon.rc)
@@ -119,7 +134,7 @@ if(TE_BUILD_APP)
             target_include_directories(TelegramEffects PRIVATE packaging/windows)
         endif()
         target_compile_definitions(TelegramEffects PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
-        target_link_libraries(TelegramEffects PRIVATE dwmapi user32 advapi32 ole32 uuid)
+        target_link_libraries(TelegramEffects PRIVATE dwmapi user32 advapi32 ole32 uuid windows_installer_trust)
     elseif(APPLE)
         add_executable(tfx-swap packaging/macos/swap-bundles.cpp)
         install(TARGETS tfx-swap RUNTIME DESTINATION TFX.app/Contents/Helpers)
@@ -148,12 +163,16 @@ if(TE_BUILD_APP)
             src/core/ReleaseNotice.cpp src/core/ReleaseNotice.h)
         target_include_directories(update_tests PRIVATE src)
         target_link_libraries(update_tests PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+        if(WIN32)
+            target_link_libraries(update_tests PRIVATE windows_installer_trust)
+        endif()
         add_test(NAME release_lookup COMMAND update_tests)
         qt_add_executable(settings_tests tests/settings_tests.cpp src/settings/Settings.cpp src/settings/Settings.h)
         target_include_directories(settings_tests PRIVATE src)
         target_link_libraries(settings_tests PRIVATE effects_core Qt6::Core Qt6::Test)
         add_test(NAME settings COMMAND settings_tests)
-        qt_add_executable(ui_tests tests/ui_tests.cpp src/settings/Settings.cpp src/settings/Settings.h)
+        qt_add_executable(ui_tests tests/ui_tests.cpp src/settings/Settings.cpp src/settings/Settings.h
+            src/core/VerityPrompt.cpp src/core/VerityPrompt.h)
         target_include_directories(ui_tests PRIVATE src)
         target_compile_definitions(ui_tests PRIVATE TE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
         target_link_libraries(ui_tests PRIVATE theme_renderer Qt6::Test Qt6::Quick Qt6::QuickControls2 Qt6::Widgets Qt6::Svg)
@@ -165,11 +184,11 @@ if(TE_BUILD_APP)
             set_property(TEST qml_ui APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
         endif()
         qt_add_executable(renderer_tests tests/renderer_tests.cpp
-            src/core/OverlayController.cpp src/core/OverlayController.h
+            src/core/OverlayController.cpp src/core/OverlayController.h src/core/VerityPrompt.cpp src/core/VerityPrompt.h
             src/core/WindowTracker.cpp src/core/WindowTracker.h)
         qt_add_resources(renderer_tests renderer_art PREFIX "/" FILES ${theme_art})
         target_include_directories(renderer_tests PRIVATE src)
-        target_link_libraries(renderer_tests PRIVATE theme_renderer Qt6::Quick Qt6::Test)
+        target_link_libraries(renderer_tests PRIVATE theme_renderer Qt6::Quick Qt6::Test Qt6::Widgets)
         if(WIN32)
             target_sources(renderer_tests PRIVATE src/platform/windows/WindowsPlatform.cpp)
             target_compile_definitions(renderer_tests PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)

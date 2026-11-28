@@ -3,7 +3,6 @@
 #include <QIcon>
 
 namespace te {
-namespace { const QStringList themeNames = {"Снегопад", "Дождь", "Сакура", "Осенние листья", "The United States", "Звёздная пыль", "8 бит", "Чёрная дыра", "Котик", "Аквариум"}; }
 AppController::AppController(Settings& settings, bool smokeTest, QObject* parent)
     : QObject(parent), settings_(settings), platform_(createNativePlatform()), tracker_(*platform_),
       overlay_(*platform_, tracker_), smokeTest_(smokeTest) {
@@ -14,15 +13,15 @@ AppController::AppController(Settings& settings, bool smokeTest, QObject* parent
     QApplication::setWindowIcon(icon); tray_.setIcon(icon);
     tray_.setToolTip(QStringLiteral("TFX"));
     menu_.addAction(QStringLiteral("Настройки…"), this, [this] { emit showSettingsRequested(); });
-    auto* enabled = menu_.addAction(themeNames.at(settings_.effect()));
+    auto* enabled = menu_.addAction(settings_.activeEffectsName());
     enabled->setCheckable(true); enabled->setChecked(settings_.enabled());
     connect(enabled, &QAction::triggered, &settings_, &Settings::setEnabled);
     auto* clearSnow = menu_.addAction(QStringLiteral("Очистить снег"), this, &AppController::clearSnow);
-    clearSnow->setVisible(settings_.effect() == 0);
+    clearSnow->setVisible(settings_.weatherEnabled() && settings_.weatherEffect() == int(EffectKind::Snow));
     connect(&settings_, &Settings::changed, enabled, [this, enabled, clearSnow] {
         enabled->setChecked(settings_.enabled());
-        enabled->setText(themeNames.at(settings_.effect()));
-        clearSnow->setVisible(settings_.effect() == 0);
+        enabled->setText(settings_.activeEffectsName());
+        clearSnow->setVisible(settings_.weatherEnabled() && settings_.weatherEffect() == int(EffectKind::Snow));
     });
     menu_.addSeparator();
     menu_.addAction(QStringLiteral("Завершить"), this, &AppController::quit);
@@ -42,9 +41,11 @@ AppController::AppController(Settings& settings, bool smokeTest, QObject* parent
     applySettings();
 }
 void AppController::applySettings() {
-    auto config = settings_.config();
+    auto config = settings_.weatherConfig();
+    auto pets = settings_.activePets();
+    config.enabled = settings_.enabled() && (settings_.weatherEnabled() || !pets.empty());
     config.reducedMotion = reducedMotion_;
-    overlay_.configure(config);
+    overlay_.configure(config, std::move(pets), settings_.weatherEnabled());
     emit statusChanged();
 }
 void AppController::start() {

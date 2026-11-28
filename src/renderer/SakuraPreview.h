@@ -13,7 +13,7 @@ public:
     bool software() const { return software_; }
     void setSoftware(bool software);
     Q_INVOKABLE void configure(int intensity, double angle, bool branches, int side,
-                               double size, double opacity, bool interaction);
+                               double size, double opacity, bool interaction, int tone, bool glow);
     Q_INVOKABLE void advance(double seconds, QPointF cursor);
 signals:
     void softwareChanged();

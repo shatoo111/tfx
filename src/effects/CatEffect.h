@@ -1,5 +1,5 @@
 #pragma once
-#include "effects/IEffect.h"
+#include "effects/PetWeather.h"
 #include <random>
 
 namespace te {
@@ -13,6 +13,12 @@ public:
     void resize(float width, float height) override;
     void advance(float seconds, CursorSample cursor) override;
     void setLoadScale(float) override {}
+    void setWeather(std::optional<EffectKind> kind, Vec2 hole, float range = .5F, float strength = 1.F) override {
+        weather_.set(kind, hole, range, strength);
+    }
+    std::optional<Vec2> petFeet() const override;
+    void setSnowFooting(float depth) override { snowFooting_ = depth; }
+    void greetPet(float side) override;
     void resetCursor() override { tracked_ = false; }
     void clear() override;
     bool needsAnimation() const override { return config_.enabled && width_ > 0 && height_ > 0; }
@@ -34,6 +40,8 @@ private:
     void draw();
     float range(float lo, float hi);
     EffectConfig config_;
+    PetWeather weather_;
+    float snowFooting_ = 0;
     EffectFrame frame_;
     std::vector<Ball> balls_;
     std::vector<Heart> hearts_;

@@ -78,12 +78,23 @@ const QImage& rasterArt(Artwork art) {
     std::call_once(entry.ready, [&] { entry.raster = paintArt(art); });
     return entry.raster;
 }
+QImage blossomArt(Artwork art, std::uint32_t tone) {
+    const auto* sprite = foliagePixels::spriteFor(art);
+    if (!sprite || !isBlossomArt(art)) return rasterArt(art);
+    const auto colors = sakuraPalette(tone);
+    const auto& palette = art == Artwork::CherryRose ? colors.rose : colors.blossom;
+    return paintPixels(sprite->art, 0, [&palette](char key) {
+        const auto color = std::ranges::find(palette, key, &Tint::key);
+        return color == palette.end() ? 0U : 0xff000000U | color->rgb;
+    });
+}
 struct IllustrationNode::Batch {
     // Nodes are owned by the scene graph. Texture lifetime is scoped to this window.
     QSGOpacityNode* opacity;
     QSGGeometryNode* node;
+    QSGTextureMaterial* material;
     Batch(QSGTexture* texture, QSGNode& parent, bool crisp) {
-        auto* material = new QSGTextureMaterial;
+        material = new QSGTextureMaterial;
         material->setTexture(texture);
         // Pixel art keeps hard edges; illustrations are smoothed and mipmapped.
         material->setFiltering(crisp ? QSGTexture::Nearest : QSGTexture::Linear);
@@ -102,10 +113,21 @@ struct IllustrationNode::Layer : QSGNode {
     std::unique_ptr<QSGTexture> texture;
     std::array<std::unique_ptr<Batch>,opacitySlots> batches;
     bool crisp;
-    Layer(QQuickWindow& window, Artwork artwork)
-        : crisp(isPixelArt(artwork) || foliagePixels::spriteFor(artwork) || art::flightSpriteFor(artwork)) {
-        texture.reset(window.createTextureFromImage(rasterArt(artwork),
+    std::uint32_t tone;
+    Layer(QQuickWindow& window, Artwork artwork, std::uint32_t color)
+        : crisp(isPixelArt(artwork) || foliagePixels::spriteFor(artwork) || art::flightSpriteFor(artwork)), tone(color) {
+        texture.reset(window.createTextureFromImage(blossomArt(artwork, tone),
             crisp ? QQuickWindow::CreateTextureOptions{} : QQuickWindow::TextureHasMipmaps));
+    }
+    void repaint(QQuickWindow& window, Artwork artwork, std::uint32_t color) {
+        tone = color;
+        std::unique_ptr<QSGTexture> next(window.createTextureFromImage(blossomArt(artwork, tone)));
+        for (auto& batch : batches) {
+            if (!batch) continue;
+            batch->material->setTexture(next.get());
+            batch->node->markDirty(QSGNode::DirtyMaterial);
+        }
+        texture = std::move(next);
     }
 };
 IllustrationNode::IllustrationNode() = default;
@@ -113,11 +135,12 @@ IllustrationNode::~IllustrationNode() = default;
 void IllustrationNode::sync(QQuickWindow& window, std::span<const Illustration> parts) {
     std::array<std::array<int,opacitySlots>,files.size()> counts{};
     std::array<std::array<Vertex*,opacitySlots>,files.size()> write{};
-    for (const auto& p : parts) counts[size_t(p.art)][p.flightSlot] += 6;
+    std::array<std::uint32_t,files.size()> tones{};
+    for (const auto& p : parts) { counts[size_t(p.art)][p.flightSlot] += 6; tones[size_t(p.art)] = p.tone; }
     for (size_t i=0; i<files.size(); ++i) {
         auto& layer = layers_[i];
         if (!layer && std::any_of(counts[i].begin(), counts[i].end(), [](int n) { return n > 0; })) {
-            layer = std::make_unique<Layer>(window,Artwork(i));
+            layer = std::make_unique<Layer>(window,Artwork(i),tones[i]);
             QSGNode* next = nullptr;
             for (size_t j=i+1;j<files.size();++j) {
                 if (layers_[j]) { next = layers_[j].get(); break; }
@@ -126,6 +149,8 @@ void IllustrationNode::sync(QQuickWindow& window, std::span<const Illustration> 
             else appendChildNode(layer.get());
         }
         if (!layer) continue;
+        if (isBlossomArt(Artwork(i)) && layer->tone != tones[i] && std::ranges::any_of(counts[i], [](int n) { return n > 0; }))
+            layer->repaint(window, Artwork(i), tones[i]);
         for (size_t lane=0;lane<layer->batches.size();++lane) {
             auto& b = layer->batches[lane];
             const int count = counts[i][lane];

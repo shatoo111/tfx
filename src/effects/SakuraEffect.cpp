@@ -47,7 +47,8 @@ void SakuraEffect::configure(EffectConfig config) {
     config.normalize();
     const bool branchesChanged = config.enabled != config_.enabled
         || config.sakuraBranches != config_.sakuraBranches || config.branchSide != config_.branchSide
-        || config.branchWidth != config_.branchWidth || config.branchOpacity != config_.branchOpacity;
+        || config.branchWidth != config_.branchWidth || config.branchOpacity != config_.branchOpacity
+        || config.sakuraTone() != config_.sakuraTone();
     config_ = config;
     if (branchesChanged) rebuildBranches();
     publish();
@@ -149,7 +150,7 @@ void SakuraEffect::rebuildBranches() {
             const bool bud = bloom.art == CherryBud;
             frame_.illustrations.push_back({bloom.art, center.x, center.y,
                 diameter * (bud ? 0.8F : 1.F), diameter, 0.5F, 0.5F,
-                direction * bloom.angle, config_.branchOpacity});
+                direction * bloom.angle, config_.branchOpacity, 0, config_.sakuraTone()});
             branchPoses_.push_back({center, direction * bloom.angle});
         }
     };
@@ -157,7 +158,9 @@ void SakuraEffect::rebuildBranches() {
     if (config_.branchSide != 0) draw(SakuraRight, width_, -1.F, scale * 0.85F, rightBlooms);
 }
 void SakuraEffect::publish() {
+    frame_.sakuraTone = config_.sakuraTone();
     frame_.petals.clear();
+    frame_.halos.clear();
     if (!config_.enabled) return;
     if (!branchPoses_.empty()) {
         const float angle[] = {branchSway(false), branchSway(true)};
@@ -170,13 +173,18 @@ void SakuraEffect::publish() {
             sprite.x = position.x;
             sprite.y = position.y;
             sprite.angle = rest.angle + angle[right];
+            // Light comes and goes slowly, and every blossom keeps its own time.
+            if (config_.sakuraGlow && isBlossomArt(sprite.art))
+                frame_.halos.push_back({position, std::abs(sprite.height) * (sprite.art == CherryBud ? .34F : .44F),
+                    sprite.opacity * (.75F + .25F * std::sin(time_ * 1.1F + float(i) * 1.7F))});
         }
     }
     const Phase flutter(time_ * 1.4F);
     for (const auto& p : petals_) {
         const float fade = std::clamp((height_ + 8 - p.position.y) / 24.F, 0.F, 1.F);
         frame_.petals.push_back({p.position, p.radius, p.rotation,
-            0.55F + 0.45F * std::abs(p.phase.sineWith(flutter)), p.shade, 0.85F * fade});
+            0.55F + 0.45F * std::abs(p.phase.sineWith(flutter)), p.shade, 0.92F * fade,
+            config_.sakuraGlow ? fade * (.72F + .28F * std::sin(time_ * 1.9F + p.shade * 40.F)) : 0.F});
     }
 }
 }

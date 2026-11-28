@@ -8,6 +8,10 @@
 #include "effects/BlackHoleEffect.h"
 #include "effects/CatEffect.h"
 #include "effects/ParadeEffect.h"
+#include "effects/PetrickEffect.h"
+#include "effects/VerityEffect.h"
+#include "effects/VerityQuiz.h"
+#include "effects/LayeredEffect.h"
 #include "renderer/EffectItem.h"
 #include <QGuiApplication>
 #include <QImage>
@@ -159,7 +163,7 @@ private slots:
 #endif
         te::EffectConfig config;
         for (auto kind : {te::EffectKind::Snow, te::EffectKind::Rain, te::EffectKind::Sakura, te::EffectKind::Leaves, te::EffectKind::UnitedStates, te::EffectKind::Stardust,
-                          te::EffectKind::Retro, te::EffectKind::BlackHole, te::EffectKind::Cat, te::EffectKind::Aquarium}) {
+                          te::EffectKind::Retro, te::EffectKind::BlackHole, te::EffectKind::Cat, te::EffectKind::Aquarium, te::EffectKind::Petrick}) {
             config.kind = kind;
             controller.configure(config);
             QTRY_COMPARE_WITH_TIMEOUT(controller.state(), te::OverlayController::State::Running, 5000);
@@ -511,6 +515,7 @@ private slots:
         te::EffectConfig config;
         config.kind = te::EffectKind::Sakura;
         config.branchWidth = 160;
+        config.sakuraGlow = false; // The light may reach past the twigs.
         sakura.configure(config);
         QQuickWindow window;
         window.setColor(Qt::transparent);
@@ -559,6 +564,17 @@ private slots:
         QTest::newRow("cat-white") << int(te::EffectKind::Cat) << 8;
         QTest::newRow("aquarium") << int(te::EffectKind::Aquarium) << 1;
         QTest::newRow("aquarium-startled") << int(te::EffectKind::Aquarium) << 2;
+        QTest::newRow("petrick-sit") << int(te::EffectKind::Petrick) << 0;
+        QTest::newRow("petrick-chase") << int(te::EffectKind::Petrick) << 1;
+        QTest::newRow("petrick-eat") << int(te::EffectKind::Petrick) << 2;
+        QTest::newRow("petrick-bunnies") << int(te::EffectKind::Petrick) << 3;
+        QTest::newRow("verity-calm") << int(te::EffectKind::Verity) << 0;
+        QTest::newRow("verity-chase") << int(te::EffectKind::Verity) << 1;
+        QTest::newRow("verity-follow") << int(te::EffectKind::Verity) << 2;
+        QTest::newRow("verity-angry") << int(te::EffectKind::Verity) << 3;
+        QTest::newRow("pets-snow") << int(te::EffectKind::Snow) << 10;
+        QTest::newRow("pets-sakura") << int(te::EffectKind::Sakura) << 11;
+        QTest::newRow("pets-hole") << int(te::EffectKind::BlackHole) << 12;
     }
     void rendersVectorScenes() {
         if (QGuiApplication::platformName() == "offscreen") QSKIP("Requires accelerated desktop.");
@@ -576,7 +592,32 @@ private slots:
         std::unique_ptr<te::IEffect> effect;
         const auto step = [&](int frames, te::CursorSample cursor = {}) { for (int i = 0; i < frames; ++i) effect->advance(1.F / 60, cursor); };
         const auto start = [&] { effect->configure(config); effect->resize(float(size.width()), float(size.height())); };
-        if (config.kind == te::EffectKind::Snow) {
+        if (moment >= 10) {
+            // Every pet together over a weather layer.
+            auto layered = std::make_unique<te::LayeredEffect>();
+            std::vector<te::EffectConfig> pets;
+            for (const auto kind : te::petKinds) { auto pet = config; pet.kind = kind; pets.push_back(pet); }
+            layered->configure(config, pets, true);
+            layered->resize(float(size.width()), float(size.height()));
+            effect = std::move(layered);
+            for (int i = 0; i < (moment == 10 ? 900 : 420); ++i) effect->advance(moment == 10 ? .1F : 1.F / 60, {});
+            if (moment == 12) step(150);
+        } else if (config.kind == te::EffectKind::Verity) {
+            using Mode = te::VerityEffect::Mode;
+            auto face = std::make_unique<te::VerityEffect>(12);
+            auto* raw = face.get(); effect = std::move(face); start(); step(150);
+            const auto at = raw->faceCenter();
+            if (moment == 1) { for (int i = 0; i < 90 && raw->mode() == Mode::Calm; ++i) step(1, {raw->faceCenter(), true}); step(30, {{at.x + 300, at.y}, true}); QCOMPARE(raw->mode(), Mode::Chase); }
+            if (moment == 2) { QVERIFY(raw->pressed(at)); for (int i = 0; i < 40; ++i) step(1, {{at.x + 200, at.y - 220}, true}); QCOMPARE(raw->mode(), Mode::Follow); }
+            if (moment == 3) {
+                raw->setQuizAvailable(true); config.verityQuestionSeconds = 60; raw->configure(config);
+                for (int i = 0; i < 4000 && raw->question() < 0; ++i) step(1);
+                QVERIFY(raw->question() >= 0);
+                raw->answer((te::verityQuestions[raw->question()].correct + 1) % 3);
+                QCOMPARE(raw->mode(), Mode::Angry);
+                for (int i = 0; i < 30; ++i) step(1, {{at.x + 160, at.y - 120}, true});
+            }
+        } else if (config.kind == te::EffectKind::Snow) {
             effect = std::make_unique<te::SnowEffect>(12); start(); for (int i = 0; i < (moment == 2 ? 9000 : 1100); ++i) effect->advance(.1F, {});
         } else if (config.kind == te::EffectKind::BlackHole) {
             auto hole = std::make_unique<te::BlackHoleEffect>(12);
@@ -599,6 +640,13 @@ private slots:
             if (moment == 3) { raw->setMode(te::CatEffect::Mode::Sleep); step(120); }
             if (moment == 4) { for (int i = 0; i < 90; ++i) step(1, {{at.x + 8 * std::sin(float(i) * .4F), at.y}, true}); QVERIFY(raw->heartCount() > 1); }
             if (moment == 5) { for (int i = 0; i < 60 && !raw->swatting(); ++i) step(1, {{at.x - 28 + float(i % 3) * 2, at.y - 6}, true}); step(8, {{at.x - 28, at.y - 6}, true}); QVERIFY(raw->swatting()); }
+        } else if (config.kind == te::EffectKind::Petrick) {
+            using Mode = te::PetrickEffect::Mode;
+            auto hare = std::make_unique<te::PetrickEffect>(12);
+            auto* raw = hare.get(); effect = std::move(hare); start(); step(20);
+            if (moment == 1) { for (int i = 0; i < 900 && raw->mode() != Mode::Chase; ++i) step(1); step(16); QCOMPARE(raw->mode(), Mode::Chase); }
+            if (moment == 2) { for (int i = 0; i < 1800 && raw->mode() != Mode::Eat; ++i) step(1); step(80); QCOMPARE(raw->mode(), Mode::Eat); }
+            if (moment == 3) { QVERIFY(raw->pressed(raw->harePoint())); step(16); QVERIFY(raw->bunnyCount() >= 2); }
         } else {
             auto tank = std::make_unique<te::AquariumEffect>(12);
             auto* raw = tank.get(); effect = std::move(tank); start(); step(300);
@@ -689,7 +737,32 @@ private slots:
             }
             QVERIFY2(pink>200,"Pink petals must be legible on light and dark backgrounds.");
             const auto path=qEnvironmentVariable("TE_SAKURA_SCREENSHOT");
-            if(!path.isEmpty()) QVERIFY(image.save(path+(background.lightness()>128?"-light.png":"-dark.png")));
+            const auto suffix = background.lightness() > 128 ? "-light.png" : "-dark.png";
+            if (!path.isEmpty()) QVERIFY(image.save(path + suffix));
+
+            config.sakuraColor = 1;
+            sakura.configure(config);
+            item->update(); QTest::qWait(100);
+            const auto lilac = window.grabWindow();
+            QVERIFY(!lilac.isNull());
+            const auto lilacPixels = [&](int start, int end) {
+                int count = 0;
+                for (int y = start; y < end; ++y) {
+                    for (int x = 0; x < lilac.width(); ++x) {
+                        const auto p = lilac.pixelColor(x, y);
+                        if (p.blue() > p.red() + 12 && p.red() > p.green() + 12) ++count;
+                    }
+                }
+                return count;
+            };
+            QVERIFY2(lilacPixels(0, lilac.height()/5) > 100, "Lilac flowers must be visible in the corners.");
+            QVERIFY2(lilacPixels(lilac.height()/3, lilac.height()) > 200, "Airborne petals must also turn lilac.");
+            if (!path.isEmpty()) QVERIFY(lilac.save(path + "-lilac" + suffix));
+
+            config.sakuraColor = 0;
+            sakura.configure(config);
+            item->update(); QTest::qWait(100);
+            QCOMPARE(window.grabWindow(), image);
         }
         config.sakuraBranches=false; sakura.configure(config); sakura.clear();
         window.setColor(Qt::transparent); item->update(); QTest::qWait(100);

@@ -24,6 +24,8 @@ public:
     virtual WindowSnapshot sample() = 0;
     virtual void configureOverlay(QWindow& window) = 0;
     virtual void placeOverlay(QWindow& window, const WindowSnapshot& snapshot) = 0;
+    // A small panel over Telegram that takes clicks without taking Telegram out of focus.
+    virtual void configurePanel(QWindow&) {}
     virtual QPointF cursorInOverlay(const WindowSnapshot& snapshot, const QWindow& overlay) const = 0;
     // Report primary presses in the same native screen coordinates as WindowSnapshot::bounds.
     virtual void watchPrimaryPress(quintptr, std::function<void(QPointF)>) {}

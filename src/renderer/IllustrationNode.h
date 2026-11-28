@@ -9,6 +9,7 @@ class QQuickWindow;
 class QImage;
 namespace te {
 const QImage& rasterArt(Artwork art);
+QImage blossomArt(Artwork art, std::uint32_t tone); // Painted anew for every colour.
 class IllustrationNode final : public QSGNode {
 public:
     IllustrationNode();

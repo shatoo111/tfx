@@ -169,6 +169,7 @@ QSGNode* EffectItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
         root->appendChildNode(new IllustrationNode);
         root->appendChildNode(makeNode()); // falling petals and stardust
         root->appendChildNode(makeNode()); // vector overlay
+        root->appendChildNode(makeNode()); // pets above the weather
     }
     auto* flashes = static_cast<LightningNode*>(root->firstChild());
     auto* underlay = static_cast<QSGGeometryNode*>(flashes->nextSibling());
@@ -187,11 +188,18 @@ QSGNode* EffectItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
         syncShapes(*detail, frame.detail);
     }
     syncShapes(*overlay, frame.overlay);
+    auto* foreground = static_cast<QSGGeometryNode*>(overlay->nextSibling());
+    static const std::vector<ShapeVertex> nothing;
+    const auto* above = effect_->foreground();
+    syncShapes(*foreground, above ? *above : nothing);
     illustrated->sync(*window(),frame.illustrations);
     const auto origin = mapToScene(QPointF{});
     PixelCanvas pixels(pixelVertices_, float(window()->effectiveDevicePixelRatio()), {float(origin.x()), float(origin.y())});
     pixelVertices_.clear();
-    for (const auto& petal : frame.petals) drawSakuraPetal(pixels, petal);
+    if (!frame.petals.empty()) {
+        const auto palette = sakuraPalette(frame.sakuraTone);
+        for (const auto& petal : frame.petals) drawSakuraPetal(pixels, petal, palette);
+    }
     for (const auto& star : frame.ambient) paintStarPixels(pixels, star);
     syncShapes(*aboveArt, pixelVertices_);
     const auto segments = frame.snow.empty() ? 0 : frame.snow.size() - 1;
@@ -216,6 +224,10 @@ QSGNode* EffectItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
     for (const auto& flake : frame.particles) drawSnowflake(pixels, flake);
     syncShapes(*flakes, pixelVertices_);
     pixelVertices_.clear();
+    if (!frame.halos.empty()) {
+        const auto palette = sakuraPalette(frame.sakuraTone);
+        for (const auto& halo : frame.halos) drawSakuraHalo(pixels, halo, palette);
+    }
     for (const auto& drop : frame.rain) drawRainDrop(pixels, drop);
     for (const auto& splash : frame.splashes) drawRainSplash(pixels, splash);
     for (const auto& blade : frame.grass) drawGrassBlade(pixels, blade);

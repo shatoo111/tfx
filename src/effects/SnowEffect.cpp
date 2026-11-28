@@ -226,6 +226,12 @@ void SnowEffect::drawSnowbank() {
         }
     }
 }
+void SnowEffect::packFootprint(float x, float seconds) {
+    if (!config_.accumulation || depthAt(x) < 2.F || seconds <= 0) return;
+    const float removed = field_.sweep(x, 12.F, 25.F * std::min(seconds, .06F));
+    if (removed > 0) publish(0.F);
+}
+
 void SnowEffect::settle(float depth) {
     if (width_ <= 0 || !config_.accumulation) return;
     for (int pass = 0; pass < 400 && field_.volume() < depth * width_; ++pass)

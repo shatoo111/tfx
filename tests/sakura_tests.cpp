@@ -63,6 +63,25 @@ int main() {
         check(sawEmission, "Petals must continue to spawn after resizing.");
     }
     config.branchWidth = 78;
+    {
+        te::SakuraEffect lit(8);
+        lit.configure(config); lit.resize(900, 600); step(lit, 30);
+        check(!lit.frame().halos.empty() && lit.frame().petals.front().glow > 0, "Blossoms and petals must glow by default.");
+        check(lit.frame().sakuraTone == te::sakuraPresets[0], "Pink is the default colour.");
+        auto dark = config; dark.sakuraGlow = false; dark.sakuraColor = te::sakuraCustomIndex; dark.sakuraCustom = 0x3366ff;
+        lit.configure(dark);
+        check(lit.frame().halos.empty() && lit.frame().petals.front().glow == 0, "The glow switch must remove all light.");
+        check(lit.frame().sakuraTone == 0x3366ff, "Any RGB colour must reach the frame.");
+        for (const auto& part : lit.frame().illustrations)
+            check(!te::isBlossomArt(part.art) || part.tone == 0x3366ff, "Blossoms on the branches must take the colour.");
+        dark.sakuraColor = 99; dark.normalize();
+        check(dark.sakuraColor == 0, "Unknown colours fall back to pink.");
+        for (std::uint32_t rgb : {0x000000U, 0xffffffU, 0xff0000U, 0x00ff00U, 0x0000ffU, 0x808080U}) {
+            const auto p = te::sakuraPalette(rgb);
+            check(p.glint != p.petal[0] && p.edge != p.petal[3] && p.glow <= 0xffffff, "Every colour must keep its shades.");
+        }
+        check(te::sakuraColors::toRgb(te::sakuraColors::toHsl(0xc598e6)) == 0xc598e6, "Colour conversion must be exact.");
+    }
     te::SakuraEffect immediate(8);
     config.sakuraBranches=false; immediate.configure(config); immediate.resize(900,600);
     immediate.advance(1.F/60.F,{});

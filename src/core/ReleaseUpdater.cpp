@@ -10,6 +10,9 @@
 #include <QVersionNumber>
 #include <QRegularExpression>
 #include <QSysInfo>
+#ifdef Q_OS_WIN
+#include "core/WindowsInstallerTrust.h"
+#endif
 
 namespace te {
 namespace {
@@ -180,7 +183,35 @@ void ReleaseUpdater::launchInstaller() {
         if (QFileInfo::exists(install.filePath("plugins/platforms/qwindows.dll")))
             args << "/DIR=" + QDir::toNativeSeparators(install.absolutePath());
     }
-    if (!QProcess::startDetached(package_.fileName(), args)) {
+    QString trustError;
+    bool launched = false;
+    {
+        const WindowsInstallerTrust trust(package_.fileName(), QByteArrayLiteral(TE_WINDOWS_PUBLISHER_SHA256));
+        using Status = WindowsInstallerTrust::Status;
+        switch (trust.status()) {
+        case Status::Trusted:
+            launched = QProcess::startDetached(package_.fileName(), args);
+            break;
+        case Status::Unconfigured:
+            trustError = QStringLiteral("В этой сборке не настроен доверенный издатель обновлений TFX.");
+            break;
+        case Status::Unsigned:
+            trustError = QStringLiteral("У установщика нет подписи Authenticode. Обновление заблокировано.");
+            break;
+        case Status::WrongPublisher:
+            trustError = QStringLiteral("Установщик подписан другим издателем. Обновление заблокировано.");
+            break;
+        case Status::VerificationFailed:
+            trustError = QStringLiteral("Windows не смогла подтвердить подпись установщика. Обновление заблокировано.");
+            break;
+        }
+    }
+    if (!trustError.isEmpty()) {
+        stage_.reset();
+        finish(trustError);
+        return;
+    }
+    if (!launched) {
         finish(QStringLiteral("Не удалось запустить установщик."));
         return;
     }

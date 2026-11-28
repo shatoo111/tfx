@@ -9,6 +9,7 @@ Item {
     property int flightLimit: 2
     property int hero: 0
     property int coat: 0
+    property int verityIdleSeconds: 30
     property bool festive: true
     // Live snow and rain need the accelerated scene graph; without it a plain sketch is painted.
     readonly property bool liveWeather: theme <= 1 && GraphicsInfo.api !== GraphicsInfo.Software
@@ -16,6 +17,7 @@ Item {
     readonly property bool hoverable: interaction && (liveWeather || theme === 4 || theme >= 6)
     onLiveSceneChanged: repaintWeather()
     property int theme: 0
+    property int petWeather: -1
     property bool animate: true
     property int frameRate: 60
     property Item viewport
@@ -26,6 +28,8 @@ Item {
     property bool sakura: false
     property real sakuraAngle: 15
     property bool sakuraBranches: true
+    property int sakuraTone: 0xf48ab0
+    property bool sakuraGlow: true
     property bool interaction: true
     required property bool effectEnabled
     required property int intensity
@@ -93,9 +97,9 @@ Item {
                 id: cherry
                 software: GraphicsInfo.api === GraphicsInfo.Software
                 readonly property var options: [preview.intensity, preview.sakuraAngle, preview.sakuraBranches,
-                    preview.branchSide, preview.branchWidth, preview.branchOpacity, preview.interaction]
+                    preview.branchSide, preview.branchWidth, preview.branchOpacity, preview.interaction, preview.sakuraTone, preview.sakuraGlow]
                 function updateScene() {
-                    configure(options[0], options[1], options[2], options[3], options[4], options[5], options[6])
+                    configure(options[0], options[1], options[2], options[3], options[4], options[5], options[6], options[7], options[8])
                 }
                 function frame(seconds) {
                     advance(seconds, petalsHover.hovered ? petalsHover.point.position : Qt.point(-1, -1))
@@ -120,7 +124,8 @@ Item {
                 function updateScene() {
                     configure(preview.theme, preview.intensity, preview.wind, preview.flightPause, preview.flightLimit, preview.hero,
                               preview.coat, preview.festive, preview.surface, preview.surfaceHeight,
-                              preview.lightning, preview.flashInterval)
+                              preview.lightning, preview.flashInterval, preview.verityIdleSeconds)
+                    setPetWeather(preview.petWeather)
                 }
                 function frame(dt) {
                     const cursor = pointerHover.enabled && pointerHover.hovered ? pointerHover.point.position : Qt.point(-1, -1)
@@ -147,6 +152,8 @@ Item {
                     function onWindChanged() { illustration.updateScene() }
                     function onHeroChanged() { illustration.updateScene() }
                     function onCoatChanged() { illustration.updateScene() }
+                    function onVerityIdleSecondsChanged() { illustration.updateScene() }
+                    function onPetWeatherChanged() { illustration.setPetWeather(preview.petWeather) }
                     function onFestiveChanged() { illustration.updateScene() }
                     function onSurfaceChanged() { illustration.updateScene() }
                     function onSurfaceHeightChanged() { illustration.updateScene() }

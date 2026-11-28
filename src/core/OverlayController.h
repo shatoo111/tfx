@@ -1,7 +1,9 @@
 #pragma once
 #include "core/WindowTracker.h"
-#include "effects/IEffect.h"
+#include "effects/LayeredEffect.h"
 #include <QElapsedTimer>
+#include <QPointer>
+#include <QDialog>
 #include <QQuickWindow>
 #include <QTimer>
 #include <memory>
@@ -14,7 +16,7 @@ class OverlayController final : public QObject {
 public:
     OverlayController(NativePlatform& platform, WindowTracker& tracker, QObject* parent = nullptr);
     ~OverlayController() override;
-    void configure(EffectConfig config);
+    void configure(EffectConfig config, std::vector<EffectConfig> pets = {}, bool weatherEnabled = true);
     void clearSnow();
     enum class State { Off, Missing, Hidden, Preparing, Running, Recovering, Failed };
     State state() const { return state_; }
@@ -26,6 +28,8 @@ private:
     void synchronize();
     void tick();
     void watchPress(quintptr target);
+    void syncQuestion(bool foreground);
+    void closeQuestion();
     void createLayer();
     void retireLayer();
     void recover(const QString& reason);
@@ -36,14 +40,17 @@ private:
     void ensureRunning();
     NativePlatform& platform_;
     WindowTracker& tracker_;
-    std::unique_ptr<IEffect> effect_;
+    LayeredEffect effect_;
     std::unique_ptr<QQuickWindow> window_;
     EffectItem* item_ = nullptr;
+    QPointer<QDialog> quiz_;
     std::unique_ptr<OverlayFrameTimer> timer_;
     QElapsedTimer elapsed_;
     qint64 lastTickNanos_ = 0, nextTickNanos_ = 0;
     QElapsedTimer lastFrame_;
     EffectConfig config_;
+    std::vector<EffectConfig> petConfigs_;
+    bool weatherEnabled_ = true;
     bool pendingFrame_ = false, native_ = false;
     State state_ = State::Off;
     QString status_, failure_;

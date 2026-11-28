@@ -1,8 +1,11 @@
 #include <functional>
+#include <tuple>
 #include "renderer/IllustratedPreview.h"
 #include "renderer/SakuraPreview.h"
 #include <qqml.h>
 #include "settings/Settings.h"
+#include "core/VerityPrompt.h"
+#include <QPushButton>
 #include <QApplication>
 #include <QDesktopServices>
 #include <QImage>
@@ -70,7 +73,38 @@ public:
 };
 class UiTests final : public QObject {
     Q_OBJECT
+
+    // Repeater delegates are reachable through the item tree, not QObject children.
+    static QQuickItem* findItem(QQuickItem* item, const QString& name) {
+        if (item->objectName() == name) return item;
+        for (auto* child : item->childItems())
+            if (auto* found = findItem(child, name)) return found;
+        return nullptr;
+    }
 private slots:
+    void drawsVerityPromptInPixelStyle() {
+        std::unique_ptr<QDialog> prompt(te::createVerityPrompt(te::verityQuestions[0], 14.F, 20.F));
+        QVERIFY(prompt->windowFlags() & Qt::FramelessWindowHint);
+        for (int i = 0; i < 3; ++i) {
+            auto* answer = prompt->findChild<QPushButton*>(QStringLiteral("answer%1").arg(i));
+            QVERIFY(answer);
+            QCOMPARE(answer->text(), QString::fromUtf8(te::verityQuestions[0].answers[i]));
+        }
+        QVERIFY(!prompt->findChild<QPushButton*>(QStringLiteral("skip"))); // Only an answer closes it.
+        QVERIFY(prompt->windowFlags() & Qt::WindowDoesNotAcceptFocus);
+        int result = -1;
+        QObject::connect(prompt.get(), &QDialog::finished, [&result](int code) { result = code; });
+        prompt->show();
+        QVERIFY(QTest::qWaitForWindowExposed(prompt.get()));
+        QTest::mouseClick(prompt->findChild<QPushButton*>(QStringLiteral("answer2")), Qt::LeftButton);
+        QCOMPARE(result, 12);
+        const auto path = qEnvironmentVariable("TE_UI_PROMPT");
+        if (!path.isEmpty()) {
+            prompt->show();
+            QTest::qWait(150);
+            QVERIFY(prompt->grab().save(path));
+        }
+    }
     void loadAndBind() {
         QTemporaryDir temporary;
         QVERIFY(temporary.isValid());
@@ -135,13 +169,6 @@ private slots:
             QCOMPARE(settings.flightPause(), 9);
         }
         auto* retroControls = window->findChild<QQuickItem*>("retroControls");
-        // Repeater delegates are reachable through the item tree, not QObject children.
-        std::function<QQuickItem*(QQuickItem*, const QString&)> findItem = [&](QQuickItem* item, const QString& name) -> QQuickItem* {
-            if (item->objectName() == name) return item;
-            for (auto* child : item->childItems())
-                if (auto* found = findItem(child, name)) return found;
-            return nullptr;
-        };
         auto* robot = retroControls ? findItem(retroControls, "retroHero2") : nullptr;
         QVERIFY(retroControls && robot);
         QVERIFY(!retroControls->isVisible());
@@ -162,6 +189,43 @@ private slots:
             QCOMPARE(wind->isVisible(), kind != te::EffectKind::Cat);
             QVERIFY(sceneHint->isVisible() && intensityControls->isVisible() && !retroControls->isVisible() && !festiveRow->isVisible());
         }
+        settings.setEffect(int(te::EffectKind::Petrick));
+        QVERIFY(sceneHint->isVisible() && !intensityControls->isVisible() && !wind->isVisible() && !catControls->isVisible() && !holeControls->isVisible());
+        settings.setEffect(int(te::EffectKind::Cat));
+        auto* verityDelay = window->findChild<QQuickItem*>("verityIdleSlider");
+        QVERIFY(verityDelay && !verityDelay->isVisible());
+        auto* petPicker = window->findChild<QQuickItem*>("petPicker");
+        QVERIFY(petPicker);
+        QVERIFY(findItem(petPicker, "theme10") && findItem(petPicker, "theme11") && findItem(petPicker, "theme8"));
+        QVERIFY(QMetaObject::invokeMethod(petPicker, "activated", Q_ARG(int, 1)));
+        QCOMPARE(settings.effect(), int(te::EffectKind::Verity));
+        QVERIFY(settings.weatherEnabled() && settings.petEnabled());
+        QVERIFY(settings.petMask() & te::petBit(te::EffectKind::Petrick));
+        QVERIFY(settings.petMask() & te::petBit(te::EffectKind::Verity));
+        QVERIFY(verityDelay->isVisible() && sceneHint->isVisible());
+        auto* quizDelay = window->findChild<QQuickItem*>("verityQuestionSlider");
+        QVERIFY(quizDelay && quizDelay->isVisible());
+        QCOMPARE(quizDelay->property("from").toInt(), 60);
+        QCOMPARE(quizDelay->property("to").toInt(), 1800);
+        // The interval belongs to Verity whichever theme the window shows.
+        settings.setEffect(int(te::EffectKind::Rain));
+        QVERIFY(quizDelay->isVisible());
+        quizDelay->setProperty("value", 600);
+        QVERIFY(QMetaObject::invokeMethod(quizDelay, "moved"));
+        QCOMPARE(settings.verityQuestionSeconds(), 600);
+        settings.setVerityQuiz(false);
+        QVERIFY(!quizDelay->isEnabled());
+        const auto pets = settings.activePets();
+        const auto verity = std::ranges::find(pets, te::EffectKind::Verity, &te::EffectConfig::kind);
+        QVERIFY(verity != pets.end() && verity->verityQuestionSeconds == 600 && !verity->verityQuiz);
+        settings.setVerityQuiz(true);
+        settings.setEffect(int(te::EffectKind::Verity));
+        QCOMPARE(settings.verityQuestionSeconds(), 600);
+        QCOMPARE(verityDelay->property("from").toInt(), 30);
+        QCOMPARE(verityDelay->property("to").toInt(), 600);
+        verityDelay->setProperty("value", 180);
+        QVERIFY(QMetaObject::invokeMethod(verityDelay, "moved"));
+        QCOMPARE(settings.verityIdleSeconds(), 180);
         settings.setEffect(int(te::EffectKind::Cat));
         auto* white = findItem(catControls, "catCoat3");
         QVERIFY(white);
@@ -333,6 +397,11 @@ private slots:
             settings.setEffect(qEnvironmentVariableIntValue("TE_UI_THEME"));
             QTest::qWait(900);
         }
+        if (qEnvironmentVariableIsSet("TE_UI_TONE")) {
+            settings.setSakuraColor(te::sakuraCustomIndex);
+            settings.setSakuraCustom(qEnvironmentVariable("TE_UI_TONE").toInt(nullptr, 16));
+            settings.setSakuraBranches(true);
+        }
         if (qEnvironmentVariableIsSet("TE_UI_RETRO")) {
             settings.setEffect(int(te::EffectKind::Retro));
             settings.setRetroHero(qEnvironmentVariableIntValue("TE_UI_RETRO"));
@@ -362,6 +431,80 @@ private slots:
                   image.width(), image.height(), window->devicePixelRatio());
         }
         window->close();
+    }
+    void sakuraColorChangesPreview() {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        te::Settings settings(temporary.filePath("settings.ini"));
+        settings.setEffect(int(te::EffectKind::Sakura));
+        settings.setEconomy(true); // Compare the same simulation frame in both palettes.
+        UiControllerFixture controller;
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({
+            {QStringLiteral("preferences"), QVariant::fromValue<QObject*>(&settings)},
+            {QStringLiteral("controller"), QVariant::fromValue<QObject*>(&controller)}});
+        engine.load(QUrl::fromLocalFile(QStringLiteral(TE_SOURCE_DIR "/src/ui/Main.qml")));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        QVERIFY(window);
+        auto* preview = window->findChild<QQuickItem*>("weatherPreview");
+        auto* pink = findItem(window->contentItem(), "sakuraColor0");
+        auto* lilac = findItem(window->contentItem(), "sakuraColor1");
+        QVERIFY(preview && pink && lilac);
+        QTRY_VERIFY(preview->width() > 0 && preview->height() > 0);
+        const auto capture = [preview] {
+            const auto result = preview->grabToImage();
+            if (!result) return QImage{};
+            QSignalSpy ready(result.get(), &QQuickItemGrabResult::ready);
+            return ready.wait(1000) ? result->image() : QImage{};
+        };
+        const auto showsPalette = [&](bool expectLilac) {
+            const auto image = capture();
+            int pinkPixels = 0, lilacPixels = 0;
+            for (int y = 0; y < image.height(); ++y) {
+                for (int x = 0; x < image.width(); ++x) {
+                    const auto p = image.pixelColor(x, y);
+                    pinkPixels += p.red() > p.blue() + 12 && p.blue() > p.green() + 12;
+                    lilacPixels += p.blue() > p.red() + 12 && p.red() > p.green() + 12;
+                }
+            }
+            return expectLilac ? lilacPixels > pinkPixels + 30 : pinkPixels > lilacPixels + 30;
+        };
+        QVERIFY(!preview->property("animationActive").toBool());
+        QVERIFY(pink->property("selected").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(showsPalette(false), 2000);
+
+        QVERIFY(QMetaObject::invokeMethod(lilac, "clicked"));
+        QCOMPARE(settings.sakuraColor(), 1);
+        QVERIFY(lilac->property("selected").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(showsPalette(true), 2000);
+
+        QVERIFY(QMetaObject::invokeMethod(pink, "clicked"));
+        QCOMPARE(settings.sakuraColor(), 0);
+        QVERIFY(pink->property("selected").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(showsPalette(false), 2000);
+
+        // The glow and the RGB sliders.
+        auto* glow = findItem(window->contentItem(), "sakuraGlowSwitch");
+        auto* sliders = findItem(window->contentItem(), "sakuraCustomControls");
+        auto* custom = findItem(window->contentItem(), "sakuraColor10");
+        QVERIFY(glow && sliders && custom && !sliders->isVisible());
+        const auto lit = capture();
+        glow->setProperty("checked", false);
+        QVERIFY(QMetaObject::invokeMethod(glow, "toggled"));
+        QVERIFY(!settings.sakuraGlow());
+        QTRY_VERIFY_WITH_TIMEOUT(capture() != lit, 2000);
+        QVERIFY(QMetaObject::invokeMethod(custom, "clicked"));
+        QCOMPARE(settings.sakuraColor(), te::sakuraCustomIndex);
+        QTRY_VERIFY(sliders->isVisible());
+        settings.setSakuraCustom(0);
+        for (const auto& [name, value, expected] : {std::tuple{"sakuraRSlider", 17, 0x110000}, std::tuple{"sakuraGSlider", 34, 0x112200}, std::tuple{"sakuraBSlider", 255, 0x1122ff}}) {
+            auto* slider = findItem(window->contentItem(), name);
+            QVERIFY2(slider, name);
+            slider->setProperty("value", value);
+            QVERIFY(QMetaObject::invokeMethod(slider, "moved"));
+            QCOMPARE(settings.sakuraTone(), expected);
+        }
     }
     void animatesWeatherPreview() {
         QTemporaryDir temporary;

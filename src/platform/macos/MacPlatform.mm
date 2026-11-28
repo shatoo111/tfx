@@ -122,6 +122,17 @@ public:
         native.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces
             | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
         native.animationBehavior = NSWindowAnimationBehaviorNone;
+        // Only a non-activating panel may join the full-screen Space of another app.
+        if ([native isKindOfClass:NSPanel.class]) native.styleMask = NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel;
+    }
+    void configurePanel(QWindow& window) override {
+        NSWindow* native = nativeWindow(window);
+        native.hidesOnDeactivate = NO;
+        native.level = NSFloatingWindowLevel;
+        native.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces
+            | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
+        // Clicks on a non-activating panel reach its buttons while Telegram stays the active app.
+        if ([native isKindOfClass:NSPanel.class]) native.styleMask |= NSWindowStyleMaskNonactivatingPanel;
     }
     void placeOverlay(QWindow& window, const WindowSnapshot& snapshot) override {
         const auto& r = snapshot.bounds;

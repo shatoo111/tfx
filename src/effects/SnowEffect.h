@@ -15,6 +15,8 @@ public:
     void setLoadScale(float scale) override;
     void resetCursor() override { previousCursor_.inside = false; }
     void clear() override;
+    float depthAt(float x) const { return config_.accumulation ? field_.heightAt(x) : 0.F; }
+    void packFootprint(float x, float seconds);
     void settle(float depth); // Lays snow at once, for previews.
     bool needsAnimation() const override;
     const EffectFrame& frame() const override { return frame_; }
