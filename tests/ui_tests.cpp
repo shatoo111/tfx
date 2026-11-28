@@ -528,6 +528,8 @@ private slots:
         };
         settings.setSakuraBranches(false);
         settings.setEnabled(false);
+        // Frames only arrive once the window is on screen; grabbing earlier returns a blank image.
+        QVERIFY(QTest::qWaitForWindowExposed(qobject_cast<QQuickWindow*>(engine.rootObjects().first())));
         for (const auto effect : {0, 1, 2}) {
             settings.setEffect(effect);
             QTest::qWait(50);
@@ -570,16 +572,16 @@ private slots:
         QVERIFY(backdropPaints.isValid());
         QVERIFY(!capture().isNull()); // Let the theme change and resize finish painting.
         backdropPaints.clear();
-        const auto time = [preview] { return preview->property("animationTime").toDouble(); };
-        const double visibleTime = time();
-        QTRY_VERIFY(time() > visibleTime + 0.05);
+        const auto time = [preview] { return preview->property("framesDrawn").toInt(); };
+        const int visibleTime = time();
+        QTRY_VERIFY(time() > visibleTime + 2);
         QCOMPARE(backdropPaints.count(), 0);
 
         const double bottom = viewport->property("contentHeight").toDouble() - viewport->height();
         QVERIFY(bottom > sample + preview->height());
         QVERIFY(viewport->setProperty("contentY", bottom));
         QTRY_VERIFY(!preview->property("animationActive").toBool());
-        const double pausedTime = time();
+        const int pausedTime = time();
         QTest::qWait(120);
         QCOMPARE(time(), pausedTime);
         QVERIFY(viewport->setProperty("contentY", sample));

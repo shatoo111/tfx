@@ -40,6 +40,8 @@ Item {
     required property real flashInterval
     required property bool windowVisible
     property real animationTime: 0
+    // Counts drawn frames for every kind of preview, live scenes included; tests read it.
+    property int framesDrawn: 0
     property real nextFlash: 0.4
     implicitHeight: 190
 
@@ -181,6 +183,7 @@ Item {
             if (untilNextUpdate > 0.001)
                 return
             untilNextUpdate = Math.max(0, untilNextUpdate + 1 / preview.frameRate)
+            preview.framesDrawn++
             if (sakuraScene.item) {
                 sakuraScene.item.frame(elapsedSinceUpdate)
             } else if (!preview.liveScene) {
