@@ -528,11 +528,21 @@ private slots:
         };
         settings.setSakuraBranches(false);
         settings.setEnabled(false);
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        QVERIFY(window);
         // Frames only arrive once the window is on screen; grabbing earlier returns a blank image.
-        QVERIFY(QTest::qWaitForWindowExposed(qobject_cast<QQuickWindow*>(engine.rootObjects().first())));
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* scroll = window->findChild<QQuickItem*>("settingsScroll");
+        QVERIFY(scroll);
+        auto* viewport = qobject_cast<QQuickItem*>(scroll->property("contentItem").value<QObject*>());
+        QVERIFY(viewport);
         for (const auto effect : {0, 1, 2}) {
             settings.setEffect(effect);
             QTest::qWait(50);
+            // On a short screen the preview starts below the fold, where it rests.
+            const double top = viewport->property("contentY").toDouble() +
+                preview->mapToItem(viewport, QPointF()).y() - 40;
+            QVERIFY(viewport->setProperty("contentY", std::max(0., top)));
             const auto background = capture();
             QVERIFY(!background.isNull());
             settings.setEnabled(true);
@@ -544,15 +554,7 @@ private slots:
                 const auto next = capture();
                 return !next.isNull() && next != first;
             };
-            const int framesBefore = preview->property("framesDrawn").toInt();
-            QTRY_VERIFY2_WITH_TIMEOUT(particlesMoved(), qPrintable(QStringLiteral("effect %1: %2 frames drawn, animation %3, window exposed %4")
-                .arg(effect).arg(preview->property("framesDrawn").toInt() - framesBefore)
-                .arg(preview->property("animationActive").toBool()).arg(preview->window() && preview->window()->isExposed())
-                + QStringLiteral(" | animate %1 enabled %2 visible %3 windowVisible %4 inViewport %5 size %6x%7 active %8 viewport %9")
-                    .arg(preview->property("animate").toBool()).arg(preview->property("effectEnabled").toBool())
-                    .arg(preview->isVisible()).arg(preview->property("windowVisible").toBool())
-                    .arg(preview->property("inViewport").toBool()).arg(preview->width()).arg(preview->height())
-                    .arg(preview->window() && preview->window()->isActive()).arg(viewport->height())), 2000);
+            QTRY_VERIFY_WITH_TIMEOUT(particlesMoved(), 2000);
             settings.setEnabled(false);
             QTest::qWait(50);
             QCOMPARE(capture(), background);
@@ -560,15 +562,9 @@ private slots:
 
         // Animation frames should not repaint the static backdrop or accumulate
         // simulation time while the preview has scrolled fully out of view.
-        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
-        QVERIFY(window);
         window->resize(400, 520);
         settings.setEffect(1);
         settings.setEnabled(true);
-        auto* scroll = window->findChild<QQuickItem*>("settingsScroll");
-        QVERIFY(scroll);
-        auto* viewport = qobject_cast<QQuickItem*>(scroll->property("contentItem").value<QObject*>());
-        QVERIFY(viewport);
         QTest::qWait(60);
         const double sample = viewport->property("contentY").toDouble()
             + preview->mapToItem(viewport, QPointF()).y() - 40;
