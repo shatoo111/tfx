@@ -544,7 +544,10 @@ private slots:
                 const auto next = capture();
                 return !next.isNull() && next != first;
             };
-            QTRY_VERIFY_WITH_TIMEOUT(particlesMoved(), 2000);
+            const int framesBefore = preview->property("framesDrawn").toInt();
+            QTRY_VERIFY2_WITH_TIMEOUT(particlesMoved(), qPrintable(QStringLiteral("effect %1: %2 frames drawn, animation %3, window exposed %4")
+                .arg(effect).arg(preview->property("framesDrawn").toInt() - framesBefore)
+                .arg(preview->property("animationActive").toBool()).arg(preview->window() && preview->window()->isExposed())), 2000);
             settings.setEnabled(false);
             QTest::qWait(50);
             QCOMPARE(capture(), background);
