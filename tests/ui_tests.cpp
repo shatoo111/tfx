@@ -547,7 +547,12 @@ private slots:
             const int framesBefore = preview->property("framesDrawn").toInt();
             QTRY_VERIFY2_WITH_TIMEOUT(particlesMoved(), qPrintable(QStringLiteral("effect %1: %2 frames drawn, animation %3, window exposed %4")
                 .arg(effect).arg(preview->property("framesDrawn").toInt() - framesBefore)
-                .arg(preview->property("animationActive").toBool()).arg(preview->window() && preview->window()->isExposed())), 2000);
+                .arg(preview->property("animationActive").toBool()).arg(preview->window() && preview->window()->isExposed())
+                + QStringLiteral(" | animate %1 enabled %2 visible %3 windowVisible %4 inViewport %5 size %6x%7 active %8 viewport %9")
+                    .arg(preview->property("animate").toBool()).arg(preview->property("effectEnabled").toBool())
+                    .arg(preview->isVisible()).arg(preview->property("windowVisible").toBool())
+                    .arg(preview->property("inViewport").toBool()).arg(preview->width()).arg(preview->height())
+                    .arg(preview->window() && preview->window()->isActive()).arg(viewport->height())), 2000);
             settings.setEnabled(false);
             QTest::qWait(50);
             QCOMPARE(capture(), background);
