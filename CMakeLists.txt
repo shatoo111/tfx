@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(TelegramEffects VERSION 0.5.32 LANGUAGES CXX)
+project(TelegramEffects VERSION 0.5.33 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,8 +13,8 @@ add_library(effects_core STATIC
     src/effects/SnowEffect.cpp src/effects/SnowField.cpp
     src/effects/SeasonalEffect.cpp src/effects/RainEffect.cpp src/effects/SakuraEffect.cpp src/effects/EffectFactory.cpp
     src/effects/RetroEffect.cpp src/effects/PixelCanvas.cpp src/effects/VectorCanvas.cpp src/effects/FestiveDecor.cpp
-    src/effects/BlackHoleEffect.cpp src/effects/CatEffect.cpp src/effects/AquariumEffect.cpp src/effects/ParadeEffect.cpp
-    src/effects/PetrickEffect.cpp src/effects/VerityEffect.cpp src/effects/LayeredEffect.cpp src/effects/PetWeather.cpp)
+    src/effects/BlackHoleEffect.cpp src/effects/DarkCathedralEffect.cpp src/effects/CatEffect.cpp src/effects/AquariumEffect.cpp src/effects/ParadeEffect.cpp
+    src/effects/PetrickEffect.cpp src/effects/VerityEffect.cpp src/effects/MeowlEffect.cpp src/effects/MeiMeiEffect.cpp src/effects/LayeredEffect.cpp src/effects/PetWeather.cpp)
 target_include_directories(effects_core PUBLIC src)
 if(MSVC)
     target_compile_options(effects_core PRIVATE /W4 /permissive-)
@@ -48,13 +48,14 @@ if(TE_BUILD_APP)
     if(NOT WIN32 AND NOT APPLE)
         message(FATAL_ERROR "The overlay requires Windows or macOS. Use -DTE_BUILD_APP=OFF for engine tests.")
     endif()
-    find_package(Qt6 6.8 REQUIRED COMPONENTS Core Network Gui Widgets Quick QuickControls2 Qml Svg ShaderTools)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS Core Network Gui Widgets Quick QuickControls2 Qml Svg ShaderTools Multimedia)
     qt_standard_project_setup(REQUIRES 6.8)
     add_library(theme_renderer STATIC
         src/renderer/IllustrationNode.cpp src/renderer/IllustratedPreview.cpp
         src/renderer/SakuraPreview.cpp src/renderer/SakuraPreview.h
-        src/renderer/EffectItem.cpp src/renderer/EffectItem.h)
-    target_link_libraries(theme_renderer PUBLIC effects_core Qt6::Quick Qt6::Svg)
+        src/renderer/EffectItem.cpp src/renderer/EffectItem.h
+        src/renderer/PetSounds.cpp src/renderer/PetSounds.h)
+    target_link_libraries(theme_renderer PUBLIC effects_core Qt6::Quick Qt6::Svg Qt6::Multimedia)
     qt_add_shaders(theme_renderer tfx_shaders
         BATCHABLE
         PREFIX "/tfx/shaders"
@@ -104,7 +105,7 @@ if(TE_BUILD_APP)
             src/ui/WeatherPixels.js src/ui/LandData.js)
     # Painted by tfx-site/vercel/scripts/export-app-art.mjs with the code that draws the landing page.
     file(GLOB pixel_art RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS assets/pixel/*.png)
-    set(ui_assets assets/tfx-icon.svg ${pixel_art}
+    set(ui_assets assets/meowl-chirp.wav assets/meimei-dance.wav assets/tfx-icon.svg ${pixel_art}
         assets/fonts/TFXPixel-Regular.ttf assets/fonts/JetBrainsMono-Regular.ttf assets/fonts/JetBrainsMono-Bold.ttf
         assets/fonts/OFL-press-start-2p.txt assets/fonts/OFL-jetbrains-mono.txt)
     qt_add_resources(TelegramEffects assets PREFIX "/" FILES ${theme_art} ${ui_assets})

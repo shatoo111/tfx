@@ -23,6 +23,11 @@ int main(int argc, char** argv) {
     QQuickWindow::setDefaultAlphaBuffer(true);
     QSurfaceFormat format; format.setAlphaBufferSize(8); format.setSwapInterval(1);
     QSurfaceFormat::setDefaultFormat(format);
+#ifdef Q_OS_MACOS
+    // The pets' sounds are short WAV files, which Apple's own audio plays. The bundle leaves out
+    // FFmpeg, Qt's default media backend, so ask for Apple's.
+    if (!qEnvironmentVariableIsSet("QT_MEDIA_BACKEND")) qputenv("QT_MEDIA_BACKEND", "darwin");
+#endif
     QApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("TelegramEffects"));
     app.setOrganizationDomain(QStringLiteral("telegrameffects.org"));
@@ -108,6 +113,9 @@ int main(int argc, char** argv) {
         QTimer::singleShot(850, &settings, [&settings] { settings.setEffect(int(te::EffectKind::Rain)); });
         QTimer::singleShot(1200, &settings, [&settings] { settings.setEffect(int(te::EffectKind::Petrick)); });
         QTimer::singleShot(1500, &settings, [&settings] { settings.setEffect(int(te::EffectKind::Verity)); });
+        QTimer::singleShot(1720, &settings, [&settings] { settings.setEffect(int(te::EffectKind::Meowl)); });
+        QTimer::singleShot(1860, &settings, [&settings] { settings.setEffect(int(te::EffectKind::MeiMei)); });
+        QTimer::singleShot(1930, &settings, [&settings] { settings.setEffect(int(te::EffectKind::DarkCathedral)); });
         QTimer::singleShot(2000, &app, &QCoreApplication::quit);
     }
     return app.exec();

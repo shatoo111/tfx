@@ -20,8 +20,10 @@ public:
         weather_.set(kind, hole, range, strength);
     }
     std::optional<Vec2> petFeet() const override;
+    void setFright(float fear) override { weather_.setFright(fear); }
     void setSnowFooting(float depth) override { snowFooting_ = depth; }
     void greetPet(float side) override;
+    void batNearbyCabbage(Vec2 catFeet);
     bool pressable() const override { return config_.enabled && config_.interaction && !weather_.carried() && cooldown_ <= 0 && width_ > 0 && height_ > 0; }
     bool pressed(Vec2 position) override;
     void resetCursor() override { tracked_ = false; }

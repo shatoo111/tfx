@@ -12,7 +12,7 @@ Item {
     property real speed: 44
     readonly property real horizon: height - LandData.ground * factor
     readonly property int columns: Math.ceil(width / factor)
-    readonly property var info: LandData.lands[theme]
+    readonly property var info: LandData.lands[theme] || LandData.lands[0]
 
     component Strip: Image {
         smooth: false

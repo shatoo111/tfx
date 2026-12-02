@@ -22,6 +22,7 @@ class Settings final : public QObject {
     Q_PROPERTY(int intensity READ intensity WRITE setIntensity NOTIFY changed)
     Q_PROPERTY(int flightPause READ flightPause WRITE setFlightPause NOTIFY changed)
     Q_PROPERTY(int flightLimit READ flightLimit WRITE setFlightLimit NOTIFY changed)
+    Q_PROPERTY(int meowlSleepMinutes READ meowlSleepMinutes WRITE setMeowlSleepMinutes NOTIFY changed)
     Q_PROPERTY(int verityIdleSeconds READ verityIdleSeconds WRITE setVerityIdleSeconds NOTIFY changed)
     Q_PROPERTY(int verityQuestionSeconds READ verityQuestionSeconds WRITE setVerityQuestionSeconds NOTIFY changed)
     Q_PROPERTY(bool verityQuiz READ verityQuiz WRITE setVerityQuiz NOTIFY changed)
@@ -41,6 +42,7 @@ class Settings final : public QObject {
     Q_PROPERTY(bool sakuraGlow READ sakuraGlow WRITE setSakuraGlow NOTIFY changed)
     Q_PROPERTY(QList<int> sakuraShades READ sakuraShades CONSTANT)
     Q_PROPERTY(bool economy READ economy WRITE setEconomy NOTIFY changed)
+    Q_PROPERTY(int soundVolume READ soundVolume WRITE setSoundVolume NOTIFY changed)
     Q_PROPERTY(int branchSide READ branchSide WRITE setBranchSide NOTIFY changed)
     Q_PROPERTY(double branchWidth READ branchWidth WRITE setBranchWidth NOTIFY changed)
     Q_PROPERTY(double minBranchOpacity READ minBranchOpacity CONSTANT)
@@ -91,6 +93,8 @@ public:
     int flightLimit() const { return config_.flightLimit; }
     void setFlightPause(int seconds);
     void setFlightLimit(int limit);
+    int meowlSleepMinutes() const { return config_.meowlSleepMinutes; }
+    void setMeowlSleepMinutes(int minutes);
     int verityIdleSeconds() const { return config_.verityIdleSeconds; }
     void setVerityIdleSeconds(int seconds);
     // Verity's questions are set from the list of pets, whichever theme the window shows.
@@ -119,6 +123,9 @@ public:
     double minBranchOpacity() const { return EffectConfig::minBranchOpacity; }
     double branchOpacity() const { return config_.branchOpacity; }
     void setEconomy(bool value);
+    // Loudness of the pets' sounds in percent; 0 turns them off.
+    int soundVolume() const { return soundVolume_; }
+    void setSoundVolume(int percent);
     void setBranchSide(int value);
     void setBranchWidth(double value);
     void setBranchOpacity(double value);
@@ -148,6 +155,7 @@ private:
     EffectKind weather_ = EffectKind::Snow, pet_ = EffectKind::Petrick;
     bool weatherEnabled_ = true, petEnabled_ = false;
     int petMask_ = 0;
+    int soundVolume_ = 60;
     std::unique_ptr<QSettings> store_;
     QTimer saveTimer_;
 };

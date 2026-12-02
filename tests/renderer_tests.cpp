@@ -9,6 +9,8 @@
 #include "effects/CatEffect.h"
 #include "effects/ParadeEffect.h"
 #include "effects/PetrickEffect.h"
+#include "effects/MeowlEffect.h"
+#include "effects/MeiMeiEffect.h"
 #include "effects/VerityEffect.h"
 #include "effects/VerityQuiz.h"
 #include "effects/LayeredEffect.h"
@@ -565,6 +567,12 @@ private slots:
         QTest::newRow("aquarium") << int(te::EffectKind::Aquarium) << 1;
         QTest::newRow("aquarium-startled") << int(te::EffectKind::Aquarium) << 2;
         QTest::newRow("petrick-sit") << int(te::EffectKind::Petrick) << 0;
+        QTest::newRow("meowl-sit") << int(te::EffectKind::Meowl) << 0;
+        QTest::newRow("meowl-click") << int(te::EffectKind::Meowl) << 1;
+        QTest::newRow("meowl-flight") << int(te::EffectKind::Meowl) << 2;
+        QTest::newRow("meimei-stand") << int(te::EffectKind::MeiMei) << 0;
+        QTest::newRow("meimei-dance") << int(te::EffectKind::MeiMei) << 1;
+        QTest::newRow("meimei-bow") << int(te::EffectKind::MeiMei) << 2;
         QTest::newRow("petrick-chase") << int(te::EffectKind::Petrick) << 1;
         QTest::newRow("petrick-eat") << int(te::EffectKind::Petrick) << 2;
         QTest::newRow("petrick-bunnies") << int(te::EffectKind::Petrick) << 3;
@@ -602,6 +610,27 @@ private slots:
             effect = std::move(layered);
             for (int i = 0; i < (moment == 10 ? 900 : 420); ++i) effect->advance(moment == 10 ? .1F : 1.F / 60, {});
             if (moment == 12) step(150);
+        } else if (config.kind == te::EffectKind::Meowl) {
+            auto owl = std::make_unique<te::MeowlEffect>(42);
+            auto* raw = owl.get(); effect = std::move(owl); start(); step(1);
+            if (moment == 1) {
+                const auto feet = raw->petFeet().value();
+                QVERIFY(raw->pressed({feet.x, feet.y-18}));
+                step(26);
+            }
+            if (moment == 2) {
+                for (int i=0; i<1600 && raw->petFeet(); ++i) step(1);
+                QVERIFY(!raw->petFeet());
+                step(20);
+            }
+        } else if (config.kind == te::EffectKind::MeiMei) {
+            auto leopard = std::make_unique<te::MeiMeiEffect>(42);
+            auto* raw = leopard.get(); effect = std::move(leopard); start(); step(1);
+            if (moment > 0) {
+                const auto feet = raw->petFeet().value();
+                QVERIFY(raw->pressed({feet.x, feet.y - 20}));
+                step(moment == 1 ? 50 : int(te::MeiMeiEffect::danceTime * 60) - 20);
+            }
         } else if (config.kind == te::EffectKind::Verity) {
             using Mode = te::VerityEffect::Mode;
             auto face = std::make_unique<te::VerityEffect>(12);

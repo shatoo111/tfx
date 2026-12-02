@@ -44,6 +44,8 @@ private:
     std::unique_ptr<QQuickWindow> window_;
     EffectItem* item_ = nullptr;
     QPointer<QDialog> quiz_;
+    // How long the open question has been without Telegram or TFX in front.
+    QElapsedTimer questionAway_;
     std::unique_ptr<OverlayFrameTimer> timer_;
     QElapsedTimer elapsed_;
     qint64 lastTickNanos_ = 0, nextTickNanos_ = 0;

@@ -14,6 +14,7 @@ public:
     void setLoadScale(float scale) override;
     bool pressable() const override;
     bool pressed(Vec2 position) override;
+    PetSound takeSound() override;
     void resetCursor() override;
     void clear() override;
     void clearSnow();
@@ -41,7 +42,7 @@ private:
 
     Layer weather_;
     std::array<Layer, std::size(petKinds)> pets_;
-    std::array<Greeting, 3> greetings_{};
+    std::array<Greeting, std::size(petKinds) * (std::size(petKinds) - 1) / 2> greetings_{};
     EffectFrame empty_;
     std::vector<ShapeVertex> petLayer_;
     Vec2 size_{};

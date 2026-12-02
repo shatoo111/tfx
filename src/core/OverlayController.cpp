@@ -340,10 +340,21 @@ void OverlayController::syncQuestion(bool foreground) {
     const int id = effect_.question();
     // A click on the panel may bring TFX itself to the front; the question stays open then.
     const bool ownFocus = QGuiApplication::applicationState() == Qt::ApplicationActive;
-    if (id < 0 || (!foreground && !ownFocus)) {
+    if (id < 0) {
+        questionAway_.invalidate();
         closeQuestion();
         return;
     }
+    if (!foreground && !ownFocus) {
+        // A click on an answer can take Telegram out of focus for a moment before TFX is marked
+        // active. Closing then would swallow the click and reopen the panel, and the clock would
+        // run out. Close only once both have stayed in the background for a while.
+        if (!questionAway_.isValid()) questionAway_.start();
+        if (quiz_ && (questionAway_.elapsed() < 1500 || platform_.pointerPressed())) return;
+        closeQuestion();
+        return;
+    }
+    questionAway_.invalidate();
     if (quiz_ || !qobject_cast<QApplication*>(QCoreApplication::instance())) return;
     const auto& question = verityQuestions[id];
     auto* prompt = createVerityPrompt(question, effect_.answerLeft(), VerityEffect::answerSeconds);
@@ -360,6 +371,9 @@ void OverlayController::syncQuestion(bool foreground) {
     prompt->move(bounds.left() + std::max(0, (bounds.width() - prompt->width()) / 2),
                  std::max(bounds.top(), bounds.bottom() - prompt->height() - 55));
     prompt->show();
+    // Qt may rebuild the native panel on show; set it up again so a click on an answer does not
+    // take Telegram out of focus.
+    if (prompt->windowHandle()) platform_.configurePanel(*prompt->windowHandle());
 }
 
 void OverlayController::tick() {

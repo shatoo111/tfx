@@ -11,6 +11,10 @@ if [[ "$identity" != - && "$identity" != 'Developer ID Application:'* ]]; then
     echo 'Distribution signing requires a Developer ID Application identity.' >&2
     exit 1
 fi
+# The pets' sounds play through Apple's media backend; drop FFmpeg, Qt's default backend,
+# which is most of Qt Multimedia's size and is never loaded.
+rm -f "$bundle/Contents/PlugIns/multimedia/libffmpegmediaplugin.dylib"
+find "$bundle/Contents/Frameworks" -maxdepth 1 \( -name 'libav*.dylib' -o -name 'libsw*.dylib' \) -delete
 sign() {
     if [[ "$identity" == - ]]; then
         codesign --force --sign - "$1"

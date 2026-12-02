@@ -12,11 +12,13 @@
 #include <vector>
 
 namespace te {
-enum class EffectKind { Snow, Rain, Sakura, Leaves, UnitedStates, Stardust, Retro, BlackHole, Cat, Aquarium, Petrick, Verity };
-inline constexpr EffectKind petKinds[] = {EffectKind::Cat, EffectKind::Petrick, EffectKind::Verity};
+enum class EffectKind { Snow, Rain, Sakura, Leaves, UnitedStates, Stardust, Retro, BlackHole, Cat, Aquarium, Petrick, Verity, Meowl, MeiMei, DarkCathedral };
+inline constexpr EffectKind petKinds[] = {EffectKind::Cat, EffectKind::Petrick, EffectKind::Verity, EffectKind::Meowl, EffectKind::MeiMei};
+// Sounds a pet makes when clicked. The renderer plays them; effects only report them.
+enum class PetSound { None, Chirp, Dance };
 constexpr int petBit(EffectKind kind) { return 1 << int(kind); }
-inline constexpr int allPetBits = petBit(EffectKind::Cat) | petBit(EffectKind::Petrick) | petBit(EffectKind::Verity);
-constexpr bool isPet(EffectKind kind) { return kind == EffectKind::Cat || kind == EffectKind::Petrick || kind == EffectKind::Verity; }
+inline constexpr int allPetBits = petBit(EffectKind::Cat) | petBit(EffectKind::Petrick) | petBit(EffectKind::Verity) | petBit(EffectKind::Meowl) | petBit(EffectKind::MeiMei);
+constexpr bool isPet(EffectKind kind) { return kind == EffectKind::Cat || kind == EffectKind::Petrick || kind == EffectKind::Verity || kind == EffectKind::Meowl || kind == EffectKind::MeiMei; }
 struct EffectConfig {
     EffectKind kind = EffectKind::Snow;
     bool enabled = true;
@@ -44,6 +46,8 @@ struct EffectConfig {
     int branchSide = 2; // Left, right, both.
     int retroHero = 0; // Cat, knight, robot.
     static constexpr int minVerityIdle = 30, maxVerityIdle = 600;
+    static constexpr int minMeowlSleep = 3, maxMeowlSleep = 10;
+    int meowlSleepMinutes = 5;
     int verityIdleSeconds = minVerityIdle;
     static constexpr int minVerityQuestion = 60, maxVerityQuestion = 1800;
     int verityQuestionSeconds = 120;
@@ -55,11 +59,12 @@ struct EffectConfig {
     float branchWidth = 78, branchOpacity = 1;
     bool economy = false, reducedMotion = false;
     void normalize() {
-        if (kind < EffectKind::Snow || kind > EffectKind::Verity) kind = EffectKind::Snow;
+        if (kind < EffectKind::Snow || kind > EffectKind::DarkCathedral) kind = EffectKind::Snow;
         sakuraColor = sakuraColor < 0 || sakuraColor > sakuraCustomIndex ? 0 : sakuraColor;
         sakuraCustom &= 0xffffffU;
         retroHero = std::clamp(retroHero, 0, 2);
         catCoat = std::clamp(catCoat, 0, 3);
+        meowlSleepMinutes = std::clamp(meowlSleepMinutes, minMeowlSleep, maxMeowlSleep);
         verityIdleSeconds = std::clamp(verityIdleSeconds, minVerityIdle, maxVerityIdle);
         verityQuestionSeconds = std::clamp(verityQuestionSeconds, minVerityQuestion, maxVerityQuestion);
         petPullRange = std::clamp(petPullRange, 10, 90);
@@ -126,11 +131,14 @@ public:
     virtual void setWeather(std::optional<EffectKind>, Vec2, float = .5F, float = 1.F) {}
     virtual std::optional<Vec2> petFeet() const { return {}; }
     virtual void setSnowFooting(float) {}
+    // How frightened a pet is, 0 to 1; the Dark Cathedral sets it while its eyes are open.
+    virtual void setFright(float) {}
     virtual void greetPet(float) {}
     // Pixel shapes drawn above the frame, for effects made of several layers.
     virtual const std::vector<ShapeVertex>* foreground() const { return nullptr; }
     // Things that answer a click: the overlay listens for presses only while there are any.
     virtual bool pressable() const { return false; }
+    virtual PetSound takeSound() { return PetSound::None; }
     virtual bool pressed(Vec2) { return false; }
     virtual void resetCursor() = 0;
     virtual void clear() = 0;

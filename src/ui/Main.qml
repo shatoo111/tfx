@@ -17,7 +17,10 @@ ApplicationWindow {
     readonly property bool cat: preferences.effect === 8
     readonly property bool aquarium: preferences.effect === 9
     readonly property bool petrick: preferences.effect === 10
+    readonly property bool meowl: preferences.effect === 12
+    readonly property bool meimei: preferences.effect === 13
     readonly property bool verity: preferences.effect === 11
+    readonly property bool cathedral: preferences.effect === 14
     function duration(seconds) {
         if (seconds < 60) return seconds + " с"
         const remainder = seconds % 60
@@ -27,7 +30,7 @@ ApplicationWindow {
     readonly property var coatNames: ["Рыжий", "Чёрный", "Серый", "Белый"]
     readonly property var intensityNames: cat ? ["Один", "Два", "Три"] : aquarium ? ["Немного", "Обычно", "Много"] : parade ? ["Редкий", "Обычный", "Частый"]
         : (sakura || ambient) ? ["Редкие", "Обычные", "Густые"] : raining ? ["Лёгкий", "Обычный", "Ливень"] : ["Лёгкий", "Обычный", "Метель"]
-    readonly property string intensityTitle: cat ? "Клубки" : aquarium ? "Обитатели" : blackHole ? "Звёзды" : parade ? "Салют" : "Интенсивность"
+    readonly property string intensityTitle: cat ? "Клубки" : aquarium ? "Обитатели" : blackHole ? "Звёзды" : cathedral ? "Пепел" : parade ? "Салют" : "Интенсивность"
     readonly property bool sakura: preferences.effect === 2
     readonly property var sakuraNames: ["Розовая", "Лиловая", "Фиолетовая", "Синяя", "Голубая", "Мятная", "Лаймовая", "Золотая", "Коралловая", "Белая", "Свой цвет"]
     readonly property string angleLabel: Math.abs(preferences.sakuraAngle) < 0.5 ? "↓ 0°" : (preferences.sakuraAngle < 0 ? "↙ " : "↘ ") + Math.round(Math.abs(preferences.sakuraAngle)) + "°"
@@ -41,7 +44,7 @@ ApplicationWindow {
     readonly property bool animating: shown && awake && !controller.reducedMotion && !preferences.economy
     property int shownEffect: preferences.effect
     readonly property int gutter: compact ? 22 : 32
-    readonly property string mood: ["Немного зимы", "Дождливое настроение", "Время цветения", "Золотая пора", "Парад 4 июля", "Загадай желание", "Нажми старт", "Горизонт событий", "Мур-мур", "Тихая глубина", "Хрум-хрум", "Улыбнись"][preferences.effect]
+    readonly property string mood: ["Немного зимы", "Дождливое настроение", "Время цветения", "Золотая пора", "Парад 4 июля", "Загадай желание", "Нажми старт", "Горизонт событий", "Мур-мур", "Тихая глубина", "Хрум-хрум", "Улыбнись", "Тихий насест", "Мяу-денс", "Тебя видят"][preferences.effect]
     readonly property string windLabel: Math.abs(preferences.wind) < 0.02 ? "Штиль"
         : (preferences.wind < 0 ? "← " : "→ ") + Math.round(Math.abs(preferences.wind) * 100) + "%"
     width: Math.max(minimumWidth, Math.min(1120, Screen.desktopAvailableWidth - 32))
@@ -369,7 +372,8 @@ ApplicationWindow {
                     Layout.leftMargin: 4 - root.gutter
                     Layout.rightMargin: 4 - root.gutter
                     implicitHeight: root.compact ? 150 : 200
-                    theme: root.preferences.effect
+                    // One dependency, so the land never sees a pet id between two updates: Meowl and MeiMei borrow the leaves and snow lands, the cathedral the night of the black hole.
+                    theme: root.preferences.effect === 12 ? 3 : root.preferences.effect === 13 ? 0 : root.preferences.effect === 14 ? 7 : root.preferences.effect
                     phrases: [root.themeNames[root.preferences.effect], root.mood]
                     animating: root.animating && scroll.contentItem.contentY < height
                 }
@@ -402,8 +406,8 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 530
                         spacing: root.compact ? 20 : 40
-                        Metric { caption: root.verity ? "Наведение" : root.petrick ? "Капуста" : root.intensityTitle; value: root.verity ? "1 с" : root.petrick ? "через 5 с" : root.intensityNames[root.preferences.intensity] }
-                        Metric { caption: root.verity ? "Без движения" : root.petrick ? "Крольчата" : root.sakura ? "Угол полёта" : root.cat ? "Окрас" : root.aquarium ? "Течение" : root.blackHole ? "Вращение" : "Ветер"; value: root.verity ? root.verityIdleLabel : root.petrick ? "раз в 20 с" : root.sakura ? root.angleLabel : root.cat ? root.coatNames[root.preferences.catCoat] : root.windLabel }
+                        Metric { caption: root.cathedral ? "Взгляды" : root.meimei ? "Прогулка" : root.meowl ? "Перелёт" : root.verity ? "Наведение" : root.petrick ? "Капуста" : root.intensityTitle; value: root.cathedral ? "раз в 10–20 с" : root.meimei ? "10–18 с" : root.meowl ? "15–25 с" : root.verity ? "1 с" : root.petrick ? "через 5 с" : root.intensityNames[root.preferences.intensity] }
+                        Metric { caption: root.meimei || root.meowl ? "При клике" : root.verity ? "Без движения" : root.petrick ? "Крольчата" : root.sakura ? "Угол полёта" : root.cat ? "Окрас" : root.aquarium ? "Течение" : root.blackHole ? "Вращение" : "Ветер"; value: root.meimei ? "Танец" : root.meowl ? "Трель" : root.verity ? root.verityIdleLabel : root.petrick ? "раз в 20 с" : root.sakura ? root.angleLabel : root.cat ? root.coatNames[root.preferences.catCoat] : root.windLabel }
                         Metric { caption: "Плавность"; value: (root.preferences.economy ? 30 : root.preferences.fps) + " fps" }
                         Item { Layout.fillWidth: true }
                     }
@@ -421,7 +425,7 @@ ApplicationWindow {
                 ThemeGrid {
                     objectName: "themePicker"
                     Layout.fillWidth: true
-                    themeIds: [0, 1, 2, 3, 4, 5, 6, 7, 9]
+                    themeIds: [0, 1, 2, 3, 4, 5, 6, 7, 9, 14]
                     names: themeIds.map(id => root.themeNames[id])
                     current: root.preferences.weatherEnabled ? themeIds.indexOf(root.preferences.weatherEffect) : -1
                     hero: root.preferences.retroHero
@@ -443,7 +447,7 @@ ApplicationWindow {
                 ThemeGrid {
                     objectName: "petPicker"
                     Layout.fillWidth: true
-                    themeIds: [10, 11, 8]
+                    themeIds: [10, 11, 8, 12, 13]
                     activeMask: root.preferences.petEnabled ? root.preferences.petMask : 0
                     onToggle: theme => root.preferences.togglePet(theme)
                     names: themeIds.map(id => root.themeNames[id])
@@ -453,6 +457,50 @@ ApplicationWindow {
                     onActivated: index => root.preferences.effect = themeIds[index]
                     Accessible.role: Accessible.Grouping
                     Accessible.name: "Питомцы"
+                }
+                // How loud the pets are: Meowl's trill and MeiMei's dance tune. Shown while one of them is on.
+                Rectangle {
+                    objectName: "petSoundRow"
+                    Layout.fillWidth: true
+                    visible: root.preferences.petEnabled && (root.preferences.petMask & ((1 << 12) | (1 << 13))) !== 0
+                    implicitHeight: soundColumn.implicitHeight + 32
+                    color: colors.panel
+                    ColumnLayout {
+                        id: soundColumn
+                        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 18; rightMargin: 18 }
+                        spacing: 12
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 14
+                            Image { source: "qrc:/assets/pixel/theme-12.png"; sourceSize: Qt.size(16, 16); width: 32; height: 32; smooth: false; Layout.preferredWidth: 32; Layout.preferredHeight: 32 }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 3
+                                Label { text: "Звуки питомцев"; color: root.ink; font.pixelSize: 14; font.bold: true }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: "Трель Meowl и мелодия, под которую танцует MeiMei."
+                                    color: root.muted
+                                    font.pixelSize: 12
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                            Label {
+                                objectName: "petSoundValue"
+                                text: root.preferences.soundVolume > 0 ? root.preferences.soundVolume + "%" : "Выкл"
+                                color: root.ink
+                                font.pixelSize: 12
+                            }
+                        }
+                        PixelSlider {
+                            objectName: "petSoundSlider"
+                            Layout.fillWidth: true
+                            from: 0; to: 100; stepSize: 5
+                            value: root.preferences.soundVolume
+                            onMoved: root.preferences.soundVolume = Math.round(value)
+                            Accessible.name: "Громкость звуков питомцев в процентах"
+                        }
+                    }
                 }
                 // Verity's questions: how often it asks, or never. Shown while Verity walks the edge.
                 Rectangle {
@@ -558,6 +606,23 @@ ApplicationWindow {
                             ColumnLayout {
                                 spacing: 4
                                 PixelTitle { text: root.themeNames[root.preferences.effect]; font.pixelSize: root.compact ? 16 : 24 }
+                                // Dark Cathedral was drawn for a subscriber; the theme carries the dedication.
+                                Rectangle {
+                                    objectName: "dedication"
+                                    visible: root.cathedral
+                                    color: colors.acid
+                                    implicitWidth: dedication.implicitWidth + 12
+                                    implicitHeight: dedication.implicitHeight + 6
+                                    Label {
+                                        id: dedication
+                                        anchors.centerIn: parent
+                                        text: "special for mercuryblade"
+                                        color: colors.acidInk
+                                        font.family: colors.pixelFont
+                                        font.pixelSize: 10
+                                        renderType: Text.NativeRendering
+                                    }
+                                }
                                 Label { text: "Образец эффекта"; color: root.muted; font.pixelSize: 12 }
                             }
                             Item { Layout.fillWidth: true }
@@ -574,6 +639,7 @@ ApplicationWindow {
                                 viewport: scroll.contentItem
                                 windowVisible: root.shown && root.awake
                                 theme: root.preferences.effect
+                                meowlSleepMinutes: root.preferences.meowlSleepMinutes
                                 verityIdleSeconds: root.preferences.verityIdleSeconds
                                 petWeather: root.preferences.weatherEnabled ? root.preferences.weatherEffect : -1
                                 animate: !root.controller.reducedMotion && !root.preferences.economy
@@ -608,7 +674,7 @@ ApplicationWindow {
                         ColumnLayout {
                             Layout.fillWidth: true
                             objectName: "intensityControls"
-                            visible: !root.petrick && !root.verity
+                            visible: !root.petrick && !root.verity && !root.meowl && !root.meimei
                             spacing: 10
                             Label { text: root.intensityTitle; color: root.muted; font.pixelSize: 12 }
                             RowLayout {
@@ -755,13 +821,34 @@ ApplicationWindow {
                                 Accessible.name: "Время без движения курсора в секундах"
                             }
                         }
+                        ColumnLayout {
+                            visible: root.meowl
+                            Layout.fillWidth: true
+                            spacing: 8
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label { text: "Засыпает без кликов через"; color: root.muted; font.pixelSize: 12; Layout.fillWidth: true }
+                                Label { text: root.preferences.meowlSleepMinutes + " мин"; color: root.ink; font.pixelSize: 12 }
+                            }
+                            PixelSlider {
+                                objectName: "meowlSleepSlider"
+                                Layout.fillWidth: true
+                                from: 3; to: 10; stepSize: 1
+                                value: root.preferences.meowlSleepMinutes
+                                onMoved: root.preferences.meowlSleepMinutes = Math.round(value)
+                                Accessible.name: "Время до сна Meowl в минутах"
+                            }
+                        }
                         Label {
                             objectName: "sceneHint"
-                            visible: root.blackHole || root.cat || root.aquarium || root.petrick || root.verity
+                            visible: root.blackHole || root.cathedral || root.cat || root.aquarium || root.petrick || root.verity || root.meowl || root.meimei
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
-                            text: root.blackHole ? "Маленькая дыра живёт в правом нижнем углу. Задержите на ней курсор: она вырастет и рассыплется искрами."
+                            text: root.cathedral ? "В правом нижнем углу стоит чёрно-белая церковь, в правом верхнем светит луна, и её свет мягко ложится на купола. Падает пепел. Раз в 10–20 секунд по окну волной проходят открывающиеся глаза — они следят за курсором, а питомцы дрожат от страха."
+                                : root.blackHole ? "Маленькая дыра живёт в правом нижнем углу. Задержите на ней курсор: она вырастет и рассыплется искрами."
                                 : root.cat ? "Кот гуляет вдоль нижнего края. Погладьте его курсором, и он замурлычет. Толкните клубок, и кот побежит за ним."
+                                : root.meimei ? "Снежный барс MeiMei стоит на задних лапах и прогуливается вдоль нижнего края. Нажмите на него — и он станцует под свою 8-битную мелодию. Встретив другого питомца, MeiMei помашет ему лапой."
+                                : root.meowl ? "Meowl перелетает каждые 15–25 секунд. Нажмите на него, чтобы услышать трель. Если его долго не трогать, Meowl уснёт. Разбудите его кликом и получите пёрышко."
                                 : root.petrick ? "Кролик Petrick гоняется за капустой вдоль нижнего края. Догонит — съест целиком, а через 5 секунд появится новая. Толкните капусту курсором, а если нажать на кролика, разбегутся крольчата (раз в 20 секунд)."
                                 : root.verity ? "Задержите курсор на Verity на секунду или оставьте его неподвижным в окне на выбранное время, и он бросится вдогонку. Нажмите на него, и он полетит за курсором. Иногда Verity задаёт вопрос: ответьте кликом, иначе он разозлится."
                                 : "Рыбки плавают вдоль нижнего края и пугаются курсора, а иглобрюх надувается. Сундук в углу открывается при наведении."
@@ -882,7 +969,7 @@ ApplicationWindow {
                             }
                         }
                         ColumnLayout {
-                            visible: !root.cat && !root.petrick && !root.verity
+                            visible: !root.cat && !root.petrick && !root.verity && !root.meowl && !root.meimei
                             Layout.fillWidth: true
                             spacing: 5
                             RowLayout {
@@ -1023,7 +1110,7 @@ ApplicationWindow {
                         }
                         SettingRow {
                             title: "Реакция на курсор"
-                            detail: root.verity ? "Verity реагирует на наведение и неподвижный курсор" : root.sakura ? "Лепестки мягко разлетаются от мыши" : root.raining ? "Касайтесь травы движением мыши" : "Смахивайте снег движением мыши"
+                            detail: root.meimei ? "Кликните по MeiMei, чтобы он мяукнул и станцевал" : root.meowl ? "Кликните по Meowl, чтобы погладить его или разбудить" : root.verity ? "Verity реагирует на наведение и неподвижный курсор" : root.sakura ? "Лепестки мягко разлетаются от мыши" : root.raining ? "Касайтесь травы движением мыши" : "Смахивайте снег движением мыши"
                             control: PixelSwitch {
                                 objectName: "interactionSwitch"
                                 checked: root.preferences.interaction

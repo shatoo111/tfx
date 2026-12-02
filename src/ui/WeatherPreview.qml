@@ -9,6 +9,7 @@ Item {
     property int flightLimit: 2
     property int hero: 0
     property int coat: 0
+    property int meowlSleepMinutes: 5
     property int verityIdleSeconds: 30
     property bool festive: true
     // Live snow and rain need the accelerated scene graph; without it a plain sketch is painted.
@@ -126,7 +127,7 @@ Item {
                 function updateScene() {
                     configure(preview.theme, preview.intensity, preview.wind, preview.flightPause, preview.flightLimit, preview.hero,
                               preview.coat, preview.festive, preview.surface, preview.surfaceHeight,
-                              preview.lightning, preview.flashInterval, preview.verityIdleSeconds)
+                              preview.lightning, preview.flashInterval, preview.verityIdleSeconds, preview.meowlSleepMinutes)
                     setPetWeather(preview.petWeather)
                 }
                 function frame(dt) {
@@ -154,6 +155,7 @@ Item {
                     function onWindChanged() { illustration.updateScene() }
                     function onHeroChanged() { illustration.updateScene() }
                     function onCoatChanged() { illustration.updateScene() }
+                    function onMeowlSleepMinutesChanged() { illustration.updateScene() }
                     function onVerityIdleSecondsChanged() { illustration.updateScene() }
                     function onPetWeatherChanged() { illustration.setPetWeather(preview.petWeather) }
                     function onFestiveChanged() { illustration.updateScene() }

@@ -8,6 +8,8 @@ class PetWeather {
 public:
     struct Pose { Vec2 point; float opacity; };
     void set(std::optional<EffectKind> kind, Vec2 hole, float range = .5F, float strength = 1.F);
+    // Fear in the Dark Cathedral, 0 to 1: the pet trembles harder and sweats.
+    void setFright(float fear) { fright_ = fear; }
     void clear();
     std::optional<float> advance(float dt, Vec2 center, float width, float floor, bool moving, bool useVortex = true);
     Pose pose(Vec2 center) const;
@@ -24,7 +26,7 @@ private:
     Motion motion_ = Motion::Normal;
     float time_ = 0, phase_ = 0, cooldown_ = 0, fallSpeed_ = 0;
     float snow_ = 0, settled_ = 0;
-    float range_ = .5F, strength_ = 1.F;
+    float range_ = .5F, strength_ = 1.F, fright_ = 0;
     std::array<Flake, 18> flakes_{};
     std::size_t nextFlake_ = 0;
 };

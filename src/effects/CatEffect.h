@@ -17,6 +17,7 @@ public:
         weather_.set(kind, hole, range, strength);
     }
     std::optional<Vec2> petFeet() const override;
+    void setFright(float fear) override { weather_.setFright(fear); }
     void setSnowFooting(float depth) override { snowFooting_ = depth; }
     void greetPet(float side) override;
     void resetCursor() override { tracked_ = false; }

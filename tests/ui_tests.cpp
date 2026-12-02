@@ -196,6 +196,37 @@ private slots:
         QVERIFY(verityDelay && !verityDelay->isVisible());
         auto* petPicker = window->findChild<QQuickItem*>("petPicker");
         QVERIFY(petPicker);
+        QVERIFY(findItem(petPicker, "theme12"));
+        QVERIFY(QMetaObject::invokeMethod(petPicker, "activated", Q_ARG(int, 3)));
+        QCOMPARE(settings.effect(), int(te::EffectKind::Meowl));
+        QVERIFY(sceneHint->isVisible() && !wind->isVisible() && !intensityControls->isVisible());
+        auto* sleepSlider = window->findChild<QQuickItem*>("meowlSleepSlider");
+        QVERIFY(sleepSlider && sleepSlider->isVisible());
+        QCOMPARE(sleepSlider->property("from").toInt(), 3);
+        QCOMPARE(sleepSlider->property("to").toInt(), 10);
+        sleepSlider->setProperty("value", 8);
+        QVERIFY(QMetaObject::invokeMethod(sleepSlider, "moved"));
+        QCOMPARE(settings.meowlSleepMinutes(), 8);
+        QVERIFY(QFile::exists(":/assets/meowl-chirp.wav"));
+        // MeiMei: in the pet list, with its hint, and the volume card for the pets' sounds.
+        QVERIFY(findItem(petPicker, "theme13") && QFile::exists(":/assets/meimei-dance.wav") && QFile::exists(":/assets/pixel/theme-13.png"));
+        QVERIFY(QMetaObject::invokeMethod(petPicker, "activated", Q_ARG(int, 4)));
+        QCOMPARE(settings.effect(), int(te::EffectKind::MeiMei));
+        QVERIFY(sceneHint->isVisible() && !wind->isVisible() && !intensityControls->isVisible() && !sleepSlider->isVisible());
+        settings.setPetEnabled(true);
+        if (!(settings.petMask() & te::petBit(te::EffectKind::MeiMei))) settings.togglePet(int(te::EffectKind::MeiMei));
+        // MeiMei alone shows the volume card: its dance has a tune.
+        if (settings.petMask() & te::petBit(te::EffectKind::Meowl)) settings.togglePet(int(te::EffectKind::Meowl));
+        QVERIFY(window->findChild<QQuickItem*>("petSoundRow")->isVisible());
+        auto* soundRow = window->findChild<QQuickItem*>("petSoundRow");
+        auto* soundSlider = window->findChild<QQuickItem*>("petSoundSlider");
+        QVERIFY(soundRow && soundSlider && soundRow->isVisible());
+        soundSlider->setProperty("value", 25);
+        QVERIFY(QMetaObject::invokeMethod(soundSlider, "moved"));
+        QCOMPARE(settings.soundVolume(), 25);
+        soundSlider->setProperty("value", 0);
+        QVERIFY(QMetaObject::invokeMethod(soundSlider, "moved"));
+        QCOMPARE(window->findChild<QQuickItem*>("petSoundValue")->property("text").toString(), QStringLiteral("Выкл"));
         QVERIFY(findItem(petPicker, "theme10") && findItem(petPicker, "theme11") && findItem(petPicker, "theme8"));
         QVERIFY(QMetaObject::invokeMethod(petPicker, "activated", Q_ARG(int, 1)));
         QCOMPARE(settings.effect(), int(te::EffectKind::Verity));
@@ -240,7 +271,16 @@ private slots:
         settings.setWind(0.15);
         auto* picker = window->findChild<QQuickItem*>("themePicker");
         QVERIFY(picker);
+        // Dark Cathedral: last in the weather list, with its icon and the scene hint.
+        QVERIFY(findItem(picker, "theme14") && QFile::exists(":/assets/pixel/theme-14.png"));
+        QVERIFY(QMetaObject::invokeMethod(picker, "activated", Q_ARG(int, 9)));
+        QCOMPARE(settings.effect(), int(te::EffectKind::DarkCathedral));
+        QVERIFY(sceneHint->isVisible());
+        // It carries the dedication to the subscriber it was drawn for; other themes do not.
+        auto* dedication = window->findChild<QQuickItem*>("dedication");
+        QVERIFY(dedication && dedication->isVisible());
         QVERIFY(QMetaObject::invokeMethod(picker, "activated", Q_ARG(int, 1)));
+        QVERIFY(!dedication->isVisible());
         QCOMPARE(settings.effect(), 1);
         QCOMPARE(window->findChild<QObject*>("surfaceRow")->property("title").toString(), QStringLiteral("Трава"));
         auto* surface = window->findChild<QQuickItem*>("surfaceSwitch");

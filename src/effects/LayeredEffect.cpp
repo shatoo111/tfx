@@ -1,5 +1,8 @@
 #include "effects/LayeredEffect.h"
 #include "effects/BlackHoleEffect.h"
+#include "effects/DarkCathedralEffect.h"
+#include "effects/MeowlEffect.h"
+#include "effects/PetrickEffect.h"
 #include "effects/EffectFactory.h"
 #include "effects/SceneSprites.h"
 #include "effects/SnowEffect.h"
@@ -55,11 +58,13 @@ void LayeredEffect::updatePets(float seconds, CursorSample cursor) {
     const auto hole = kind == EffectKind::BlackHole
         ? static_cast<const BlackHoleEffect&>(*weather_.effect).center() : Vec2{};
     auto* snow = kind == EffectKind::Snow ? static_cast<SnowEffect*>(weather_.effect.get()) : nullptr;
+    const float fear = kind == EffectKind::DarkCathedral ? static_cast<const DarkCathedralEffect&>(*weather_.effect).fright() : 0.F;
     std::array<std::optional<Vec2>, std::size(petKinds)> feet;
     for (std::size_t i = 0; i < pets_.size(); ++i) {
         auto& pet = pets_[i];
         if (!pet.effect) continue;
         pet.effect->setWeather(kind, hole, float(weather_.config.petPullRange) / 100.F, float(weather_.config.petPullStrength) / 100.F);
+        pet.effect->setFright(fear);
         const auto before = pet.effect->petFeet();
         if (before || !snow) pet.effect->setSnowFooting(snow ? snow->depthAt(before->x) : 0.F);
         pet.effect->advance(seconds, pet.config.interaction ? cursor : CursorSample{});
@@ -76,6 +81,13 @@ void LayeredEffect::updatePets(float seconds, CursorSample cursor) {
             const float gap = feet[b]->x - feet[a]->x;
             if (std::abs(gap) > 43.F || std::abs(feet[a]->y - feet[b]->y) > 16.F) continue;
             const float side = gap >= 0 ? 1.F : -1.F;
+            // Meowl answers in its own way, whichever side of the pair it is on.
+            if (petKinds[b] == EffectKind::Meowl)
+                static_cast<MeowlEffect&>(*pets_[b].effect).meet(petKinds[a], -side);
+            if (petKinds[a] == EffectKind::Meowl)
+                static_cast<MeowlEffect&>(*pets_[a].effect).meet(petKinds[b], side);
+            if (petKinds[a] == EffectKind::Cat && petKinds[b] == EffectKind::Petrick)
+                static_cast<PetrickEffect&>(*pets_[b].effect).batNearbyCabbage(*feet[a]);
             pets_[a].effect->greetPet(side);
             pets_[b].effect->greetPet(-side);
             greeting = {{(feet[a]->x + feet[b]->x) * .5F, std::min(feet[a]->y, feet[b]->y) - 34.F}, 6.F};
@@ -102,6 +114,16 @@ bool LayeredEffect::pressed(Vec2 position) {
     if (!handled && weather_.effect) handled = weather_.effect->pressed(position);
     if (handled) mergeFrames();
     return handled;
+}
+
+PetSound LayeredEffect::takeSound() {
+    // Ask every pet, so no sound is left waiting for the next click.
+    PetSound sound = PetSound::None;
+    for (auto& pet : pets_) {
+        if (!pet.effect) continue;
+        if (const auto made = pet.effect->takeSound(); made != PetSound::None && sound == PetSound::None) sound = made;
+    }
+    return sound;
 }
 
 void LayeredEffect::resetCursor() {

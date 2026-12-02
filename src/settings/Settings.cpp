@@ -13,7 +13,7 @@ int profileId(EffectKind kind) {
 EffectKind savedKind(int id) {
     if (id == usaProfile) return EffectKind::UnitedStates;
     const int later = id - retroProfile + int(EffectKind::Retro);
-    if (id >= retroProfile && later <= int(EffectKind::Verity)) return static_cast<EffectKind>(later);
+    if (id >= retroProfile && later <= int(EffectKind::DarkCathedral)) return static_cast<EffectKind>(later);
     if (id == 4 || id < 0 || id > int(EffectKind::Stardust)) return EffectKind::Snow;
     return static_cast<EffectKind>(id);
 }
@@ -68,6 +68,7 @@ Settings::Settings(const QString& path, QObject* parent) : QObject(parent) {
         config_.branchOpacity = EffectConfig{}.branchOpacity;
     }
     config_.economy = store_->value("render/economy", false).toBool();
+    soundVolume_ = std::clamp(store_->value("sound/volume", 60).toInt(), 0, 100);
     config_.retroHero = store_->value("retro/hero", 0).toInt();
     config_.catCoat = store_->value("cat/coat", 0).toInt();
     config_.festive = store_->value("snow/festive", true).toBool();
@@ -81,8 +82,8 @@ QStringList Settings::themeNames() const {
     static const auto names = [] {
         constexpr QStringView labels[] = {u"Снегопад", u"Дождь", u"Сакура", u"Осенние листья",
             u"The United States", u"Звёздная пыль", u"8 бит", u"Чёрная дыра", u"Котик",
-            u"Аквариум", u"Petrick", u"Verity"};
-        static_assert(std::size(labels) == int(EffectKind::Verity) + 1);
+            u"Аквариум", u"Petrick", u"Verity", u"Meowl", u"MeiMei", u"Dark Cathedral"};
+        static_assert(std::size(labels) == int(EffectKind::DarkCathedral) + 1);
         QStringList result;
         for (auto label : labels) result.append(label.toString());
         return result;
@@ -106,7 +107,7 @@ QString Settings::activeEffectsName() const {
 void Settings::modified() { saveTimer_.start(); emit changed(); }
 void Settings::setEnabled(bool value) { if (config_.enabled != value) { config_.enabled = value; modified(); } }
 void Settings::setEffect(int value) {
-    const auto kind = value >= 0 && value <= int(EffectKind::Verity) ? EffectKind(value) : EffectKind::Snow;
+    const auto kind = value >= 0 && value <= int(EffectKind::DarkCathedral) ? EffectKind(value) : EffectKind::Snow;
     const bool pet = isPet(kind);
     auto& selected = pet ? pet_ : weather_;
     auto& active = pet ? petEnabled_ : weatherEnabled_;
@@ -177,6 +178,10 @@ void Settings::setFlightPause(int seconds) {
 void Settings::setFlightLimit(int limit) {
     limit = std::clamp(limit, 1, maxFlights);
     if (limit != config_.flightLimit) { config_.flightLimit = limit; modified(); }
+}
+void Settings::setMeowlSleepMinutes(int minutes) {
+    minutes = std::clamp(minutes, EffectConfig::minMeowlSleep, EffectConfig::maxMeowlSleep);
+    if (config_.meowlSleepMinutes != minutes) { config_.meowlSleepMinutes = minutes; modified(); }
 }
 void Settings::setVerityIdleSeconds(int seconds) {
     seconds = std::clamp(seconds, EffectConfig::minVerityIdle, EffectConfig::maxVerityIdle);
@@ -267,6 +272,7 @@ void Settings::saveProfile() {
         store_->setValue(key + "flightPause", config_.flightPause);
         store_->setValue(key + "flightLimit", config_.flightLimit);
     }
+    if (config_.kind == EffectKind::Meowl) store_->setValue(key + "sleepMinutes", config_.meowlSleepMinutes);
     if (config_.kind == EffectKind::Verity) {
         store_->setValue(key + "idleSeconds", config_.verityIdleSeconds);
         store_->setValue(key + "questionSeconds", config_.verityQuestionSeconds);
@@ -290,6 +296,7 @@ void Settings::loadProfile(EffectConfig& config) const {
     const bool retro = config.kind == EffectKind::Retro;
     config.flightPause = store_->value(key + "flightPause", parade ? 12 : retro ? 6 : config.kind == EffectKind::BlackHole ? 12 : 17).toInt();
     config.flightLimit = store_->value(key + "flightLimit", 2).toInt();
+    config.meowlSleepMinutes = store_->value(key + "sleepMinutes", EffectConfig{}.meowlSleepMinutes).toInt();
     config.verityIdleSeconds = store_->value(key + "idleSeconds", EffectConfig::minVerityIdle).toInt();
     config.verityQuestionSeconds = store_->value(key + "questionSeconds", EffectConfig{}.verityQuestionSeconds).toInt();
     config.verityQuiz = store_->value(key + "quiz", true).toBool();
@@ -297,6 +304,10 @@ void Settings::loadProfile(EffectConfig& config) const {
     config.petPullRange = store_->value(key + "petPullRange", 50).toInt();
     config.petPullStrength = store_->value(key + "petPullStrength", 100).toInt();
     config.normalize();
+}
+void Settings::setSoundVolume(int percent) {
+    percent = std::clamp(percent, 0, 100);
+    if (soundVolume_ != percent) { soundVolume_ = percent; modified(); }
 }
 void Settings::setEconomy(bool value) {
     if (config_.economy != value) { config_.economy = value; modified(); }
@@ -321,6 +332,7 @@ bool Settings::flush() {
     store_->setValue("sakura/width", config_.branchWidth);
     store_->setValue("sakura/opacity", config_.branchOpacity);
     store_->setValue("render/economy", config_.economy);
+    store_->setValue("sound/volume", soundVolume_);
     store_->setValue("retro/hero", config_.retroHero);
     store_->setValue("cat/coat", config_.catCoat);
     store_->setValue("snow/festive", config_.festive);

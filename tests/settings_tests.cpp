@@ -8,6 +8,40 @@
 class SettingsTests final : public QObject {
     Q_OBJECT
 private slots:
+    void storesSoundVolume() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("sound.ini");
+        {
+            te::Settings settings(path);
+            QCOMPARE(settings.soundVolume(), 60);
+            settings.setSoundVolume(140);
+            QCOMPARE(settings.soundVolume(), 100);
+            settings.setSoundVolume(-5);
+            QCOMPARE(settings.soundVolume(), 0);
+            settings.setSoundVolume(35);
+            settings.setEffect(int(te::EffectKind::Verity));
+            QCOMPARE(settings.soundVolume(), 35);
+        }
+        QCOMPARE(te::Settings(path).soundVolume(), 35);
+    }
+    void storesMeowlSleepMinutes() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("meowl.ini");
+        {
+            te::Settings settings(path);
+            settings.setEffect(int(te::EffectKind::Meowl));
+            QCOMPARE(settings.meowlSleepMinutes(), 5);
+            settings.setMeowlSleepMinutes(0);
+            QCOMPARE(settings.meowlSleepMinutes(), 3);
+            settings.setMeowlSleepMinutes(99);
+            QCOMPARE(settings.meowlSleepMinutes(), 10);
+            settings.setMeowlSleepMinutes(7);
+            settings.setEffect(int(te::EffectKind::Verity));
+        }
+        te::Settings restored(path);
+        restored.setEffect(int(te::EffectKind::Meowl));
+        QCOMPARE(restored.meowlSleepMinutes(), 7);
+    }
     void retiredProfileReturnsToSnow() {
         QTemporaryDir dir;
         const auto path = dir.filePath("retired.ini");
@@ -75,7 +109,7 @@ private slots:
             QCOMPARE(settings.effect(), 0);
         }
         // Disk identifiers never collide with earlier themes.
-        const std::array<std::pair<te::EffectKind,int>,6> ids{{{te::EffectKind::Retro,7},{te::EffectKind::BlackHole,8},{te::EffectKind::Cat,9},{te::EffectKind::Aquarium,10},{te::EffectKind::Petrick,11},{te::EffectKind::Verity,12}}};
+        const std::array<std::pair<te::EffectKind,int>,9> ids{{{te::EffectKind::Retro,7},{te::EffectKind::BlackHole,8},{te::EffectKind::Cat,9},{te::EffectKind::Aquarium,10},{te::EffectKind::Petrick,11},{te::EffectKind::Verity,12},{te::EffectKind::Meowl,13},{te::EffectKind::MeiMei,14},{te::EffectKind::DarkCathedral,15}}};
         for (const auto& [kind, id] : ids) {
             { te::Settings settings(path); settings.setEffect(int(kind)); }
             QCOMPARE(QSettings(path, QSettings::IniFormat).value("effect/kind").toInt(), id);

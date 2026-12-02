@@ -5,6 +5,9 @@
 #include "effects/ParadeEffect.h"
 #include "effects/PetrickEffect.h"
 #include "effects/VerityEffect.h"
+#include "effects/MeowlEffect.h"
+#include "effects/MeiMeiEffect.h"
+#include "effects/DarkCathedralEffect.h"
 #include "effects/RainEffect.h"
 #include "effects/RetroEffect.h"
 #include "effects/SeasonalEffect.h"
@@ -13,7 +16,7 @@
 namespace te {
 namespace {
 bool previewable(int theme) {
-    return theme == int(EffectKind::Snow) || theme == int(EffectKind::Rain) || (theme >= int(EffectKind::Leaves) && theme <= int(EffectKind::Verity));
+    return theme == int(EffectKind::Snow) || theme == int(EffectKind::Rain) || (theme >= int(EffectKind::Leaves) && theme <= int(EffectKind::DarkCathedral));
 }
 // A fixed seed keeps the sample recognisable.
 std::unique_ptr<IEffect> sample(EffectKind kind) {
@@ -26,6 +29,9 @@ std::unique_ptr<IEffect> sample(EffectKind kind) {
     case EffectKind::Cat: return std::make_unique<CatEffect>(42);
     case EffectKind::Aquarium: return std::make_unique<AquariumEffect>(42);
     case EffectKind::Petrick: return std::make_unique<PetrickEffect>(42);
+    case EffectKind::Meowl: return std::make_unique<MeowlEffect>(42);
+    case EffectKind::MeiMei: return std::make_unique<MeiMeiEffect>(42);
+    case EffectKind::DarkCathedral: return std::make_unique<DarkCathedralEffect>(42);
     case EffectKind::Verity: return std::make_unique<VerityEffect>();
     default: return std::make_unique<SeasonalEffect>(kind,42);
     }
@@ -51,7 +57,7 @@ void IllustratedPreview::geometryChange(const QRectF& geometry, const QRectF& ol
 }
 void IllustratedPreview::configure(int theme, int intensity, double wind, int flightPause, int flightLimit, int hero,
                                    int coat, bool festive, bool accumulation, double depth,
-                                   bool lightning, double flashInterval, int verityIdleSeconds) {
+                                   bool lightning, double flashInterval, int verityIdleSeconds, int meowlSleepMinutes) {
     if (width() <= 0 || height() <= 0 || !previewable(theme)) return;
     EffectConfig config;
     config.kind = static_cast<EffectKind>(theme);
@@ -67,6 +73,7 @@ void IllustratedPreview::configure(int theme, int intensity, double wind, int fl
     config.grass = accumulation;
     config.lightning = lightning;
     config.flashInterval = float(flashInterval);
+    config.meowlSleepMinutes = meowlSleepMinutes;
     config.verityIdleSeconds = verityIdleSeconds;
     const bool switched = theme != theme_;
     if (switched) {
@@ -90,7 +97,7 @@ void IllustratedPreview::configure(int theme, int intensity, double wind, int fl
 
 void IllustratedPreview::setPetWeather(int theme) {
     if (!effect_ || theme_ < 0 || !isPet(EffectKind(theme_))) return;
-    const bool allowed = theme >= 0 && theme <= int(EffectKind::Verity) &&
+    const bool allowed = theme >= 0 && theme <= int(EffectKind::DarkCathedral) &&
         !isPet(EffectKind(theme)) && theme != int(EffectKind::BlackHole);
     effect_->setWeather(allowed ? std::optional{EffectKind(theme)} : std::nullopt, {});
     item_->advance(0.F, {});

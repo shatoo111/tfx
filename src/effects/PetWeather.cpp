@@ -37,6 +37,13 @@ constexpr PixelArt bubbleRing{3, 3,
     "b.b"
     ".b."};
 constexpr Tint bubbleTints[] = {{'b', 0xa2e9fc}};
+// A drop of cold sweat beside the head in the Dark Cathedral.
+constexpr PixelArt sweat{3, 4,
+    ".b."
+    "bWb"
+    "bbb"
+    ".b."};
+constexpr Tint sweatTints[] = {{'b', 0x8fd3ff}, {'W', 0xffffff}};
 }
 
 void PetWeather::clear() {
@@ -137,6 +144,11 @@ PetWeather::Pose PetWeather::pose(Vec2 center) const {
     case Motion::Normal: {
         const bool shiver = kind_ == EffectKind::Snow && settled_ > .6F && std::fmod(time_, 5.4F) > 4.9F;
         if (shiver) center.x += std::round(std::sin(time_ * 60.F) * 1.6F);
+        if (kind_ == EffectKind::DarkCathedral) {
+            // A nervous tremble now and then; a hard one while the eyes look.
+            const float amount = fright_ > .05F ? 2.F : std::fmod(time_, 2.6F) > 2.25F ? 1.F : 0.F;
+            center.x += std::round(std::sin(time_ * 70.F) * amount);
+        }
         return {center, 1.F};
     }
     case Motion::Pull: {
@@ -189,6 +201,20 @@ void PetWeather::drawAccessory(PixelCanvas& canvas, Vec2 h, Vec2 p, float facing
         const float angle = time_ * 2.7F;
         const float fx = p.x + std::cos(angle) * (radius + 12.F), fy = p.y + 2.F + 6.F * std::sin(angle);
         canvas.sprite(fish, fishTints, fx, fy, std::sin(angle) > 0);
+        break;
+    }
+    case EffectKind::DarkCathedral: {
+        // Cold sweat runs down beside the head, faster while the eyes look; gloom lines on the brow.
+        const float speed = fright_ > .05F ? 2.2F : .8F;
+        const float slide = std::round(std::fmod(time_ * speed, 1.F) * 3.F) * 2.F;
+        const float side = radius * .9F + 2.F, drop = h.y + radius * .55F;
+        canvas.sprite(sweat, sweatTints, h.x + side, drop + slide);
+        if (fright_ > .3F) {
+            canvas.sprite(sweat, sweatTints, h.x - side, drop + 2.F - slide * .5F);
+            const float alpha = pixelOpacity(.85F * fright_);
+            for (int i = -1; i <= 1; ++i)
+                canvas.rect(h.x + float(i) * 4.F - 1.F, h.y + 2.F, 2.F, i ? 6.F : 8.F, 0x7a88c4, alpha);
+        }
         break;
     }
     default: break;

@@ -7,6 +7,9 @@
 #include "effects/VerityEffect.h"
 #include "effects/VerityQuiz.h"
 #include "effects/LayeredEffect.h"
+#include "effects/MeowlEffect.h"
+#include "effects/MeiMeiEffect.h"
+#include "effects/DarkCathedralEffect.h"
 #include "effects/SceneSprites.h"
 #include "effects/SnowEffect.h"
 #include <algorithm>
@@ -529,8 +532,136 @@ void testPetGroupAndFootprints() {
     check(!scene.frame().rain.empty() && !scene.foreground()->empty(), "rain remains visible with two pets");
 }
 
+void testMeowlSleep() {
+    for (const int minutes : {3, 5, 10}) {
+        auto options = config(te::EffectKind::Meowl);
+        options.meowlSleepMinutes = minutes;
+        te::MeowlEffect pet(23);
+        pet.configure(options);
+        pet.resize(640, 240);
+        const auto feet = *pet.petFeet();
+        const te::CursorSample hover{{feet.x, feet.y - 20}, true};
+        const auto highest = [&]() {
+            return std::ranges::min(pet.frame().overlay, {}, &te::ShapeVertex::y).y;
+        };
+        // Advance elapsed time without stepping the flight animation.
+        pet.advance(60 * minutes - 1.F, hover);
+        check(highest() == feet.y - 30, "awake before the selected timeout");
+        pet.meet(te::EffectKind::Verity, 1);
+        pet.configure(options);
+        check(!pet.pressed({1, 1}), "click outside leaves the timer alone");
+        pet.advance(1.F, hover);
+        for (int i = 0; i < 6; ++i) pet.advance(.1F, hover);
+        const float firstZ = highest();
+        for (int i = 0; i < 3; ++i) pet.advance(.1F, hover);
+        check(firstZ < feet.y - 30 && highest() < firstZ, "dream glyph rises above the ears");
+        for (int i = 0; i < 260; ++i) pet.advance(.1F, hover);
+        check(pet.petFeet() && pet.petFeet()->x == feet.x, "sleeps through the next departure");
+        check(pet.pressed(hover.position) && pet.takeSound() == te::PetSound::Chirp, "click wakes Meowl");
+        for (int i = 0; i < 20; ++i) pet.advance(.1F, hover);
+        pet.advance(60 * minutes - 3.F, hover);
+        check(highest() == feet.y - 30, "click starts a full new sleep interval");
+    }
+
+    te::MeowlEffect pet(7);
+    auto options = config(te::EffectKind::Meowl);
+    options.meowlSleepMinutes = 3;
+    pet.configure(options);
+    pet.resize(640, 240);
+    float elapsed = 0;
+    while (pet.petFeet()) { pet.advance(.1F, {}); elapsed += .1F; }
+    pet.advance(181.F - elapsed, {});
+    for (int i = 0; i < 20; ++i) pet.advance(.1F, {});
+    const auto landing = pet.petFeet();
+    check(bool(landing), "finishes the flight before sleeping");
+    for (int i = 0; i < 260; ++i) pet.advance(.1F, {});
+    check(pet.petFeet() && pet.petFeet()->x == landing->x, "flight does not reset the sleep timer");
+}
+
+void testMeowl() {
+    te::MeowlEffect pet(7);
+    pet.configure(config(te::EffectKind::Meowl));
+    pet.resize(640, 240);
+    const auto feet = pet.petFeet().value();
+    check(!pet.pressed({0,0}) && pet.takeSound() == te::PetSound::None, "miss is silent");
+    check(pet.pressed({feet.x,feet.y-20}) && pet.takeSound() == te::PetSound::Chirp && pet.takeSound() == te::PetSound::None, "one chirp per hit");
+    int tick = 0;
+    while (pet.petFeet() && tick < 260) { pet.advance(.1F, {}); ++tick; }
+    check(tick >= 150 && tick <= 251, "takes off after 15 to 25 seconds");
+    for (int i=0; i<17; ++i) pet.advance(.1F, {});
+    check(pet.petFeet() && std::abs(pet.petFeet()->x-feet.x)>50, "lands on a different perch");
+    auto muted = config(te::EffectKind::Meowl);
+    muted.interaction = false;
+    pet.configure(muted);
+    check(!pet.pressed({pet.petFeet()->x, feet.y-20}), "interaction switch disables clicks");
+    te::LayeredEffect scene;
+    scene.resize(640,240);
+    const auto pets = std::array{config(te::EffectKind::Meowl), config(te::EffectKind::Petrick),
+                                 config(te::EffectKind::Verity), config(te::EffectKind::Cat)};
+    for (auto kind : {te::EffectKind::Snow, te::EffectKind::Rain, te::EffectKind::Stardust, te::EffectKind::Aquarium, te::EffectKind::BlackHole}) {
+        scene.configure(config(kind), pets);
+        for (int i=0; i<90; ++i) scene.advance(.1F, {});
+        sane(*scene.foreground(), "four pets share weather");
+    }
+}
+
+void testMeiMei() {
+    using Mode = te::MeiMeiEffect::Mode;
+    te::MeiMeiEffect pet(5);
+    pet.configure(config(te::EffectKind::MeiMei));
+    pet.resize(640, 240);
+    pet.advance(.1F, {});
+    const auto feet = pet.petFeet().value();
+    const auto highest = [&] { return std::ranges::min(pet.frame().overlay, {}, &te::ShapeVertex::y).y; };
+    check(highest() >= feet.y - 31 && highest() <= feet.y - 29, "stands about as tall as the cat");
+    check(!pet.pressed({0, 0}), "a miss does nothing");
+    check(pet.pressed({feet.x, feet.y - 12}) && pet.takeSound() == te::PetSound::Dance && pet.takeSound() == te::PetSound::None,
+          "a click starts the tune once");
+    check(pet.mode() == Mode::Dance, "a click starts the dance");
+    for (int i = 0; i < 5; ++i) pet.advance(.1F, {});
+    check(pet.pressed({feet.x, feet.y - 12}) && pet.takeSound() == te::PetSound::None, "a click mid-dance keeps the tune going");
+    float low = feet.y;
+    for (float t = .5F; t < te::MeiMeiEffect::danceTime - .05F; t += .05F) { pet.advance(.05F, {}); low = std::min(low, highest()); }
+    check(pet.mode() == Mode::Dance, "the dance runs its full length");
+    check(low < feet.y - 50, "notes rise above MeiMei while it dances");
+    check(pet.petFeet()->x == feet.x, "dances on the spot");
+    for (int i = 0; i < 3; ++i) pet.advance(.1F, {});
+    check(pet.mode() == Mode::Idle, "back to standing after the bow");
+
+    bool walked = false;
+    for (int i = 0; i < 400; ++i) {
+        pet.advance(.05F, {});
+        walked = walked || pet.mode() == Mode::Walk;
+        check(pet.x() >= 0 && pet.x() <= 640, "stays on screen");
+    }
+    check(walked && std::abs(pet.x() - feet.x) > 30, "strolls to another spot");
+
+    auto muted = config(te::EffectKind::MeiMei);
+    muted.interaction = false;
+    pet.configure(muted);
+    check(!pet.pressed({pet.x(), feet.y - 20}), "interaction switch disables clicks");
+
+    te::MeiMeiEffect friendly(9);
+    friendly.configure(config(te::EffectKind::MeiMei));
+    friendly.resize(640, 240);
+    friendly.advance(.1F, {});
+    friendly.greetPet(-1);
+    friendly.advance(.1F, {});
+    check(friendly.mode() == Mode::Idle && friendly.petFeet(), "waves without leaving its spot");
+
+    te::LayeredEffect scene;
+    scene.resize(640, 240);
+    const auto pets = std::array{config(te::EffectKind::MeiMei), config(te::EffectKind::Meowl), config(te::EffectKind::Petrick),
+                                 config(te::EffectKind::Verity), config(te::EffectKind::Cat)};
+    for (auto kind : {te::EffectKind::Snow, te::EffectKind::Rain, te::EffectKind::BlackHole}) {
+        scene.configure(config(kind), pets);
+        for (int i = 0; i < 90; ++i) scene.advance(.1F, {});
+        sane(*scene.foreground(), "five pets share weather");
+    }
+}
+
 void testLifecycle() {
-    constexpr std::array kinds{te::EffectKind::Snow, te::EffectKind::BlackHole, te::EffectKind::Cat, te::EffectKind::Aquarium, te::EffectKind::Petrick, te::EffectKind::Verity};
+    constexpr std::array kinds{te::EffectKind::Snow, te::EffectKind::BlackHole, te::EffectKind::Cat, te::EffectKind::Aquarium, te::EffectKind::Petrick, te::EffectKind::Verity, te::EffectKind::Meowl, te::EffectKind::MeiMei};
     for (auto kind : kinds) {
         auto effect = te::createEffect(kind);
         auto c = config(kind, 2);
@@ -559,8 +690,71 @@ void testLifecycle() {
 }
 }
 
+void testDarkCathedral() {
+    te::DarkCathedralEffect scene(3);
+    scene.configure(config(te::EffectKind::DarkCathedral));
+    scene.resize(1330, 672);
+    scene.advance(.05F, {});
+    const auto& detail = scene.frame().detail;
+    check(!detail.empty(), "the church and the moon are drawn");
+    // Corners snap to whole points, hence a point of slack.
+    check(std::all_of(detail.begin(), detail.end(), [&](const te::ShapeVertex& v) {
+        return scene.inChurchArea({v.x, v.y}, 1) || scene.inMoonArea({v.x, v.y}, 1);
+    }), "the church and the moon keep to their corners");
+    check(std::any_of(detail.begin(), detail.end(), [](const te::ShapeVertex& v) { return v.y > 672 * .7F; }) &&
+          std::any_of(detail.begin(), detail.end(), [](const te::ShapeVertex& v) { return v.y < 672 * .15F; }),
+          "the church stands at the bottom and the moon hangs at the top");
+    check(scene.churchScale() > .85F && scene.churchScale() <= 1, "a large window shows the church near its own size");
+    const auto& glow = scene.frame().underlay;
+    check(!glow.empty() && std::all_of(glow.begin(), glow.end(), [&](const te::ShapeVertex& v) {
+        const float d = std::hypot(v.x - scene.moonCenter().x, v.y - scene.moonCenter().y);
+        return d <= scene.moonGlow() + 4 && v.y >= 0 && v.x <= 1330;
+    }), "the moon's glow is round and stays in the window");
+    check(std::any_of(glow.begin(), glow.end(), [&](const te::ShapeVertex& v) { return !scene.inMoonArea({v.x, v.y}); }),
+          "the glow may spill over the moon's corner");
+    te::DarkCathedralEffect small(3);
+    small.configure(config(te::EffectKind::DarkCathedral));
+    small.resize(700, 420);
+    small.advance(.05F, {});
+    check(small.churchScale() > .3F && small.churchScale() < scene.churchScale(), "a small window shows a smaller church");
+    check(std::all_of(small.frame().detail.begin(), small.frame().detail.end(), [&](const te::ShapeVertex& v) {
+        return small.inChurchArea({v.x, v.y}, 1) || small.inMoonArea({v.x, v.y}, 1);
+    }), "a small window keeps the corners too");
+    const auto version = scene.frame().textureVersion;
+    bool opened = false, frightened = false;
+    std::size_t calm = scene.frame().overlay.size(), busiest = calm;
+    for (int i = 0; i < 500 && !opened; ++i) {
+        scene.advance(.05F, {{450, 300}, true});
+        opened = scene.eyesOpen();
+    }
+    check(opened, "a wave of eyes comes within 25 seconds");
+    for (int i = 0; i < 40; ++i) {
+        scene.advance(.05F, {{450, 300}, true});
+        frightened = frightened || scene.fright() > .5F;
+        busiest = std::max(busiest, scene.frame().overlay.size());
+    }
+    check(frightened, "the pets are frightened while the eyes are open");
+    check(busiest > calm + 300, "the eyes are drawn across the window");
+    for (int i = 0; i < 100 && scene.eyesOpen(); ++i) scene.advance(.05F, {});
+    check(!scene.eyesOpen() && scene.fright() == 0, "the eyes close and the fear passes");
+    check(scene.frame().textureVersion == version, "the cathedral is not redrawn every frame");
+    // Each wave types the next phrase, in turn.
+    std::vector<std::string> said;
+    for (int i = 0; i < 2400 && said.size() < 3; ++i) {
+        const bool before = scene.eyesOpen();
+        scene.advance(.05F, {});
+        if (!before && scene.eyesOpen()) said.emplace_back(scene.phrase());
+        if (!scene.eyesOpen()) check(scene.phrase().empty(), "no words between waves");
+    }
+    // The first wave above said "I see you".
+    check(said == std::vector<std::string>{"are u scared?", "pray", "I see you"}, "the waves say: I see you, are u scared?, pray");
+    scene.resize(1200, 700);
+    check(scene.frame().textureVersion != version, "a new size redraws the cathedral");
+}
+
 int main() {
     try {
+        testMeowl(); testMeowlSleep(); testMeiMei(); testDarkCathedral();
         testSprites(); testDevicePixelGrid(); testParade(); testFestiveSnow(); testBlackHole(); testCat(); testAquarium(); testPetrick(); testVerity(); testVerityQuizAndWeather(); testPetWeather(); testWeatherWithPet(); testPetGroupAndFootprints(); testLifecycle();
         std::cout << "PASS: " << checks << " assertions (sprites, New Year, black hole, cat, aquarium, Petrick, Verity, lifecycle)\n";
         return 0;

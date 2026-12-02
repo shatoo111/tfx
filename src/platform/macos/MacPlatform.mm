@@ -100,7 +100,11 @@ public:
                     const CGFloat top = NSMaxY(NSScreen.screens.firstObject.frame);
                     const NSRect desired = NSMakeRect(bounds.origin.x, top - CGRectGetMaxY(bounds),
                                                       bounds.size.width, bounds.size.height);
-                    result.needsPlacement = previousNormal != overlay_.windowNumber || !NSEqualRects(overlay_.frame, desired);
+                    // Over an active Telegram the layer floats, so it is not in this list of normal
+                    // windows; otherwise it must sit right above Telegram's window.
+                    const bool ordered = result.active ? overlay_.level == floatingLevel()
+                        : overlay_.level == NSNormalWindowLevel && previousNormal == overlay_.windowNumber;
+                    result.needsPlacement = !ordered || !NSEqualRects(overlay_.frame, desired);
                 }
                 break;
             }
@@ -128,7 +132,8 @@ public:
     void configurePanel(QWindow& window) override {
         NSWindow* native = nativeWindow(window);
         native.hidesOnDeactivate = NO;
-        native.level = NSFloatingWindowLevel;
+        // Above the effect layer, which floats over an active Telegram.
+        native.level = floatingLevel() + 1;
         native.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces
             | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
         // Clicks on a non-activating panel reach its buttons while Telegram stays the active app.
@@ -142,8 +147,8 @@ public:
         const CGFloat primaryHeight = NSScreen.screens.firstObject.frame.size.height;
         const NSRect frame = NSMakeRect(r.x(), primaryHeight - r.y() - r.height(), r.width(), r.height());
         if (!NSEqualRects(native.frame, frame)) [native setFrame:frame display:NO];
-        if (window.isVisible())
-            [native orderWindow:NSWindowAbove relativeTo:static_cast<NSInteger>(snapshot.id)];
+        target_ = static_cast<NSInteger>(snapshot.id);
+        if (window.isVisible()) order(snapshot.active);
     }
     QPointF cursorInOverlay(const WindowSnapshot& snapshot, const QWindow&) const override {
         const NSPoint mouse = NSEvent.mouseLocation;
@@ -183,6 +188,15 @@ public:
                         || [note.name isEqualToString:NSWorkspaceWillSleepNotification]) sessionActive_ = false;
                     if ([note.name isEqualToString:NSWorkspaceSessionDidBecomeActiveNotification]
                         || [note.name isEqualToString:NSWorkspaceDidWakeNotification]) sessionActive_ = true;
+                    if ([note.name isEqualToString:NSWorkspaceDidActivateApplicationNotification]) {
+                        // Restack the layer now rather than on the next poll: when TFX itself comes to the
+                        // front, macOS raises all its windows, the layer too, over other programs. macOS may
+                        // finish raising windows a moment later, so check again shortly after.
+                        restack();
+                        for (const double delay : {0.05, 0.25})
+                            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, int64_t(delay * NSEC_PER_SEC)),
+                                           dispatch_get_main_queue(), ^{ restack(); });
+                    }
                     if ([note.name isEqualToString:NSWorkspaceDidLaunchApplicationNotification]
                         || [note.name isEqualToString:NSWorkspaceDidTerminateApplicationNotification]) {
                         telegram_ = nil;
@@ -241,6 +255,28 @@ public:
         return true; // launchd reads this per-user agent on next login; no elevated helper needed.
     }
 private:
+    // While Telegram is the active app the layer floats above normal windows: a click raises
+    // Telegram's window, and on the same level that would briefly hide the effects. With any
+    // other app in front the layer drops to the normal level, right above Telegram's window,
+    // so other programs cover it.
+    void order(bool telegramActive) {
+        NSWindow* native = overlay_;
+        if (!native) return;
+        if (telegramActive) {
+            if (native.level != floatingLevel()) native.level = floatingLevel();
+            [native orderFrontRegardless];
+        } else {
+            if (native.level != NSNormalWindowLevel) native.level = NSNormalWindowLevel;
+            if (target_) [native orderWindow:NSWindowAbove relativeTo:target_];
+        }
+    }
+    void restack() {
+        if (!overlay_.visible) return;
+        order(sessionActive_ && isTelegram(NSWorkspace.sharedWorkspace.frontmostApplication));
+    }
+    // A function: the AppKit constant is looked up at run time.
+    static NSInteger floatingLevel() { return NSFloatingWindowLevel; }
+    NSInteger target_ = 0;
     // Asking every process for its bundle is slow. The list changes only on launch and exit,
     // both announced by notifications; the age limit covers a missed one.
     NSArray<NSRunningApplication*>* telegramApps() {

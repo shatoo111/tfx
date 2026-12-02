@@ -25,6 +25,7 @@ public:
     }
     void setWeather(std::optional<EffectKind> weather, Vec2 hole, float range = .5F, float strength = 1.F) override;
     std::optional<Vec2> petFeet() const override;
+    void setFright(float fear) override { dressing_.setFright(fear); }
     void setSnowFooting(float depth) override { snowFooting_ = depth; }
     void greetPet(float side) override;
     void setQuizAvailable(bool available) { quizAvailable_ = available; }

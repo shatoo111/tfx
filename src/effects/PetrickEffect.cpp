@@ -209,6 +209,12 @@ std::optional<Vec2> PetrickEffect::petFeet() const {
     if (weather_.carried() || lift_ > 3.F) return {};
     return Vec2{x_, ground() - snowFooting_};
 }
+void PetrickEffect::batNearbyCabbage(Vec2 catFeet) {
+    if (!cabbage_.present || mode_ == Mode::Eat || std::abs(cabbage_.x - catFeet.x) > 48.F) return;
+    cabbage_.vx = cabbage_.x < catFeet.x ? -125.F : 125.F;
+    cabbage_.vy = 95.F;
+    setMode(Mode::Chase);
+}
 void PetrickEffect::greetPet(float side) {
     if (mode_ != Mode::Sit) return;
     facing_ = side;

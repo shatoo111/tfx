@@ -1,4 +1,5 @@
 #include "core/AppController.h"
+#include "renderer/PetSounds.h"
 #include <QApplication>
 #include <QIcon>
 
@@ -46,6 +47,7 @@ void AppController::applySettings() {
     config.enabled = settings_.enabled() && (settings_.weatherEnabled() || !pets.empty());
     config.reducedMotion = reducedMotion_;
     overlay_.configure(config, std::move(pets), settings_.weatherEnabled());
+    PetSounds::shared().setVolume(float(settings_.soundVolume()) / 100.F);
     emit statusChanged();
 }
 void AppController::start() {

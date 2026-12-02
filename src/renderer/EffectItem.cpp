@@ -3,6 +3,7 @@
 #include "effects/SeasonalPixelArt.h"
 #include "renderer/FlightPixels.h"
 #include "renderer/IllustrationNode.h"
+#include "renderer/PetSounds.h"
 #include <QQuickWindow>
 #include <QSGGeometryNode>
 #include <QSGMaterialShader>
@@ -147,7 +148,10 @@ void EffectItem::setEffect(IEffect& effect) {
     update();
 }
 bool EffectItem::pressAt(QPointF point) {
-    return contains(point) && effect_->pressed({float(point.x()), float(point.y())});
+    if (!contains(point) || !effect_->pressed({float(point.x()), float(point.y())})) return false;
+    if (const auto sound = effect_->takeSound(); sound != PetSound::None) PetSounds::shared().play(sound);
+    update();
+    return true;
 }
 void EffectItem::advance(float dt, CursorSample cursor) {
     effect_->advance(dt, cursor);
